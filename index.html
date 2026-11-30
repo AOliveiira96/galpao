@@ -191,12 +191,14 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
   </header>
   <nav class="tabs" aria-label="Telas">
     <a href="#mapa" data-tab="mapa">Mapa</a>
+    <a href="#saidas" data-tab="saidas">Saídas</a>
     <a href="#lista" data-tab="lista">Lista</a>
   </nav>
   <main>
     <section id="gate" hidden></section>
     <div id="stat" class="notice warn" hidden style="margin-bottom:12px"></div>
     <section id="v-mapa" aria-label="Mapa do galpão"></section>
+    <section id="v-saidas" aria-label="Saídas e romaneios" hidden></section>
     <section id="v-lista" aria-label="Lista de notas" hidden></section>
   </main>
 </div>
@@ -222,8 +224,8 @@ const REC='REC';
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.id);toast.id=setTimeout(()=>{t.hidden=true},3000)}
 
 /* ---------- dados ---------- */
-let D={baias:[],layout:{rows:[],cols:0},cargas:[],avisos:[],atualizado:null};
-const M={q:'',f:'todas',sel:null,sit:'galpao'};
+let D={baias:[],layout:{rows:[],cols:0},cargas:[],ocorrencias:[],avisos:[],atualizado:null};
+const M={q:'',f:'todas',sel:null,sit:'galpao',dia:''};
 let offline=false,busy=false,loaded=false;
 
 function ingest(j){
@@ -236,8 +238,10 @@ function ingest(j){
     return {id:i,nota:String(c.nota),cliente:c.cliente||'',cidade:c.cidade||'',uf:(c.uf||'').toUpperCase(),
       caixas:+c.caixas||0,kg:+c.kg||0,emissao:c.emissao||'',chegada:c.chegada||'',prazo:c.prazo||'',
       entregueEm:c.entregue||'',baia:ok?c.baia:REC,baiaTxt:c.baia||'',obs:c.obs||'',
-      status:c.entregue?'entregue':'galpao'};
+      romaneio:String(c.romaneio||''),placa:c.placa||'',saiu:c.saiu||'',
+      status:c.entregue?'entregue':(c.saiu?'emrota':'galpao')};
   });
+  D.ocorrencias=(j.ocorrencias||[]).map(o=>({data:o.data||'',nota:String(o.nota||''),tipo:o.tipo||'',desc:o.desc||'',romaneio:String(o.romaneio||''),placa:o.placa||''}));
   D.avisos=j.avisos||[];D.atualizado=j.atualizado||null;
 }
 const ativas=()=>D.cargas.filter(c=>c.status==='galpao');
@@ -257,6 +261,7 @@ function pillUrg(c){
   if(u==='amanha')return '<span class="pill warn">vence amanhã</span>';
   if(u==='ok')return '<span class="pill ok">em dia</span>';
   if(u==='sem')return '<span class="pill mute">sem prazo</span>';
+  if(c.status==='emrota')return '<span class="pill mute">em rota</span>';
   return '<span class="pill ok">entregue</span>';
 }
 function diasNo(c){
@@ -271,7 +276,7 @@ function matchC(c){
   if(M.f==='vencem'&&['hoje','amanha'].indexOf(urg(c))<0)return false;
   const s=M.q.trim().toLowerCase();
   if(!s)return true;
-  return [c.nota,c.cliente,c.cidade,c.obs,c.baiaTxt].some(v=>String(v).toLowerCase().indexOf(s)>=0)||c.uf.toLowerCase()===s;
+  return matchText(c,s);
 }
 const isFilter=()=>!!(M.q.trim()||M.f!=='todas');
 function baiaStats(b){
@@ -310,7 +315,7 @@ function rowHTML(c,extra){
    +'<td class="mono">'+dbr(c.emissao)+'</td>'
    +'<td class="mono">'+dtbr(c.chegada)+'<br><small>'+diasNo(c)+'</small></td>'
    +'<td class="mono">'+dbr(c.prazo)+'<br>'+pillUrg(c)+'</td>'
-   +(extra?'<td class="mono">'+esc(c.baia===REC?(c.baiaTxt?c.baiaTxt+' (não existe)':'sem baia'):c.baia)+'</td><td class="mono">'+(c.entregueEm?dtbr(c.entregueEm):'—')+'</td>':'')
+   +(extra?'<td class="mono">'+esc(c.baia===REC?(c.baiaTxt?c.baiaTxt+' (não existe)':'sem baia'):c.baia)+'</td><td class="mono">'+(c.romaneio||c.placa?esc(c.romaneio||'—')+'<br><small>'+esc(c.placa||'sem placa')+(c.saiu?' · saiu '+dtbr(c.saiu):'')+'</small>':'—')+'</td><td class="mono">'+(c.entregueEm?dtbr(c.entregueEm):'—')+'</td>':'')
    +'</tr>';
 }
 const HEAD='<th>Nota</th><th>Cliente</th><th>Destino</th><th class="n">Caixas</th><th class="n">Peso (kg)</th><th>Emissão</th><th>Chegada ao galpão</th><th>Entrega prevista</th>';
@@ -319,6 +324,7 @@ function buildMapa(){
   +'<div class="cols" style="margin-top:12px"><div class="stack">'
   +'<div class="panel"><h3>Onde está a carga?</h3><label class="f">Nota, cliente ou cidade<input type="text" id="gQ" placeholder="Ex.: 48211, Hospital ou Guarapari" autocomplete="off"></label><div class="chips" id="gChips" style="margin-top:10px"></div><div id="gRes" style="margin-top:10px"></div></div>'
   +'<div class="panel"><h3>Resumo</h3><div id="gSum"></div></div>'
+  +'<div class="panel"><h3>Saídas de hoje</h3><div id="gSaidas"></div></div>'
   +'<div class="panel"><h3>Cores das baias</h3><div class="legend2"><span><i class="gsw" style="background:var(--accent)"></i>Em dia</span><span><i class="gsw" style="background:var(--warn)"></i>Vence hoje ou amanhã</span><span><i class="gsw" style="background:var(--bad)"></i>Tem carga atrasada</span><span><i class="gsw" style="background:var(--muted)"></i>Sem prazo informado</span></div><p class="small muted" style="margin-top:8px">A cor segue a nota mais urgente da baia.</p></div>'
   +'</div><div class="stack"><div class="panel"><h3>Mapa do galpão</h3><div class="scroll" id="gMap"></div><p class="small muted" style="margin-top:6px">Toque numa baia para ver as notas dela.</p></div><div class="panel" id="gDetail"></div></div></div>';
 }
@@ -327,11 +333,12 @@ function updateMapa(){
   const chip=(l,f)=>'<button class="btn sm'+(M.f===f?' on':'')+'" data-f="'+f+'" aria-pressed="'+(M.f===f)+'">'+l+'</button>';
   $('#gChips').innerHTML=chip('Todas','todas')+chip('Atrasadas','atrasadas')+chip('Vencem hoje ou amanhã','vencem');
   const hits=D.cargas.filter(matchC).sort((a,b)=>(a.status===b.status?0:a.status==='galpao'?-1:1));
-  const resRow=c=>'<div class="res"><span><b class="mono">'+esc(c.nota)+'</b> · '+esc(c.cliente||'sem cliente')+'<br><small>'+esc(c.cidade)+'/'+esc(c.uf)+' · '+nf(c.caixas)+' cx · '+kgf(c.kg)+' kg · '+(c.status==='entregue'?'entregue em '+dbr(c.entregueEm):'prazo '+dbr(c.prazo))+'</small></span>'+(c.status==='entregue'?'<span class="pill ok">entregue</span>':'<button class="btn sm" data-sel="'+c.baia+'">'+baiaNome(c.baia)+'</button>')+'</div>';
+  const resRow=c=>'<div class="res"><span><b class="mono">'+esc(c.nota)+'</b> · '+esc(c.cliente||'sem cliente')+'<br><small>'+esc(c.cidade)+'/'+esc(c.uf)+' · '+nf(c.caixas)+' cx · '+kgf(c.kg)+' kg · '+(c.status==='entregue'?'entregue em '+dbr(c.entregueEm):c.status==='emrota'?'saiu '+dtbr(c.saiu)+' · placa '+esc(c.placa||'—'):'prazo '+dbr(c.prazo))+'</small></span>'+(c.status==='entregue'?'<span class="pill ok">entregue</span>':c.status==='emrota'?'<span class="pill mute">em rota</span>':'<button class="btn sm" data-sel="'+c.baia+'">'+baiaNome(c.baia)+'</button>')+'</div>';
   $('#gRes').innerHTML=isFilter()?(hits.length?'<p class="small muted" style="margin-bottom:4px">'+hits.length+(hits.length>1?' notas encontradas':' nota encontrada')+'</p>'+hits.slice(0,12).map(resRow).join('')+(hits.length>12?'<p class="small muted" style="margin-top:6px">Mostrando 12. Refine a busca.</p>':''):'<p class="muted">Nenhuma nota encontrada.</p>'):'<p class="small muted">Digite a nota, o cliente ou a cidade. As baias com a carga acendem no mapa.</p>';
   const tot=A.reduce((a,c)=>({cx:a.cx+c.caixas,kg:a.kg+c.kg}),{cx:0,kg:0});
   const at=A.filter(c=>urg(c)==='atrasada').length,ve=A.filter(c=>['hoje','amanha'].indexOf(urg(c))>=0).length;
-  $('#gSum').innerHTML='<dl class="kv"><dt>Notas no galpão</dt><dd>'+A.length+'</dd><dt>Caixas</dt><dd>'+nf(tot.cx)+'</dd><dt>Peso</dt><dd>'+nf(tot.kg)+' kg</dd><dt>Atrasadas</dt><dd'+(at?' style="color:var(--bad);font-weight:600"':'')+'>'+at+'</dd><dt>Vencem hoje ou amanhã</dt><dd>'+ve+'</dd><dt>Sem baia</dt><dd>'+baiaStats(REC).l.length+'</dd></dl>';
+  $('#gSum').innerHTML='<dl class="kv"><dt>Notas no galpão</dt><dd>'+A.length+'</dd><dt>Caixas</dt><dd>'+nf(tot.cx)+'</dd><dt>Peso</dt><dd>'+nf(tot.kg)+' kg</dd><dt>Atrasadas</dt><dd'+(at?' style="color:var(--bad);font-weight:600"':'')+'>'+at+'</dd><dt>Vencem hoje ou amanhã</dt><dd>'+ve+'</dd><dt>Sem baia</dt><dd>'+baiaStats(REC).l.length+'</dd><dt>Em rota agora</dt><dd>'+D.cargas.filter(c=>c.status==='emrota').length+'</dd></dl>';
+  $('#gSaidas').innerHTML=saidasMini();
   const ids=D.baias;
   if(!M.sel||(M.sel!==REC&&ids.indexOf(M.sel)<0)){const f=ids.find(b=>baiaStats(b).l.length);M.sel=f||REC}
   $('#gMap').innerHTML=mapHTML();
@@ -344,16 +351,72 @@ function updateMapa(){
 
 /* ---------- lista ---------- */
 function buildLista(){
-  $('#v-lista').innerHTML='<div class="panel"><div class="row"><label class="f" style="flex:3 1 200px">Buscar<input type="text" id="lQ" placeholder="Nota, cliente ou cidade" autocomplete="off"></label><label class="f">Mostrar<select id="lSit"><option value="galpao">No galpão</option><option value="entregue">Entregues</option><option value="todas">Todas</option></select></label></div><div id="lBody" style="margin-top:12px"></div></div>';
+  $('#v-lista').innerHTML='<div class="panel"><div class="row"><label class="f" style="flex:3 1 200px">Buscar<input type="text" id="lQ" placeholder="Nota, cliente ou cidade" autocomplete="off"></label><label class="f">Mostrar<select id="lSit"><option value="galpao">No galpão</option><option value="emrota">Em rota</option><option value="entregue">Entregues</option><option value="todas">Todas</option></select></label></div><div id="lBody" style="margin-top:12px"></div></div>';
 }
 function updateLista(){
   const s=M.q.trim().toLowerCase();
   let l=D.cargas.filter(c=>(M.sit==='todas'||c.status===M.sit)&&(!s||matchText(c,s)));
   l.sort((a,b)=>a.status!==b.status?(a.status==='galpao'?-1:1):a.status==='galpao'?(a.prazo||'9999').localeCompare(b.prazo||'9999'):(b.entregueEm||'').localeCompare(a.entregueEm||''));
   const cx=l.reduce((a,c)=>a+c.caixas,0),kg=l.reduce((a,c)=>a+c.kg,0);
-  $('#lBody').innerHTML=l.length?'<p class="small muted" style="margin-bottom:6px">'+l.length+' nota(s) · '+nf(cx)+' caixas · '+nf(kg)+' kg'+(l.length>200?' · mostrando as 200 primeiras':'')+'</p><div class="scroll"><table class="t"><thead><tr>'+HEAD+'<th>Baia</th><th>Entregue em</th></tr></thead><tbody>'+l.slice(0,200).map(c=>rowHTML(c,true)).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma nota para mostrar.</p>';
+  $('#lBody').innerHTML=l.length?'<p class="small muted" style="margin-bottom:6px">'+l.length+' nota(s) · '+nf(cx)+' caixas · '+nf(kg)+' kg'+(l.length>200?' · mostrando as 200 primeiras':'')+'</p><div class="scroll"><table class="t"><thead><tr>'+HEAD+'<th>Baia</th><th>Romaneio / placa</th><th>Entregue em</th></tr></thead><tbody>'+l.slice(0,200).map(c=>rowHTML(c,true)).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma nota para mostrar.</p>';
 }
-function matchText(c,s){return [c.nota,c.cliente,c.cidade,c.obs,c.baiaTxt].some(v=>String(v).toLowerCase().indexOf(s)>=0)||c.uf.toLowerCase()===s}
+function matchText(c,s){return [c.nota,c.cliente,c.cidade,c.obs,c.baiaTxt,c.romaneio,c.placa].some(v=>String(v).toLowerCase().indexOf(s)>=0)||c.uf.toLowerCase()===s}
+
+/* ---------- saídas (romaneios) ---------- */
+function grupos(){
+  const g={};
+  D.cargas.forEach(c=>{
+    if(!c.romaneio&&!c.saiu)return;
+    const k=c.romaneio||'(sem romaneio)';
+    const x=g[k]=g[k]||{id:k,placa:'',saiu:'',cs:[]};
+    if(c.placa&&!x.placa)x.placa=c.placa;
+    if(c.saiu&&(!x.saiu||c.saiu<x.saiu))x.saiu=c.saiu;
+    x.cs.push(c);
+  });
+  return Object.keys(g).map(k=>{
+    const x=g[k],notas={};x.cs.forEach(c=>{notas[c.nota]=1});
+    x.n=x.cs.length;x.cx=x.cs.reduce((a,c)=>a+c.caixas,0);x.kg=x.cs.reduce((a,c)=>a+c.kg,0);
+    x.ent=x.cs.filter(c=>c.status==='entregue').length;
+    const cid=[];x.cs.forEach(c=>{const t=c.cidade+'/'+c.uf;if(cid.indexOf(t)<0)cid.push(t)});x.rota=cid;
+    x.sit=!x.saiu?'planejado':(x.ent===x.n?'concluida':'emrota');
+    x.occ=D.ocorrencias.filter(o=>notas[o.nota]);
+    return x;
+  }).sort((a,b)=>(a.saiu||'9').localeCompare(b.saiu||'9')||a.placa.localeCompare(b.placa));
+}
+const sitPill=x=>x.sit==='planejado'?'<span class="pill mute">planejado</span>':x.sit==='concluida'?'<span class="pill ok">concluída</span>':'<span class="pill warn">em rota</span>';
+function saidasMini(){
+  const t=today(),L=grupos().filter(x=>x.sit==='planejado'||(x.saiu&&x.saiu.slice(0,10)===t)||x.sit==='emrota');
+  if(!L.length)return '<p class="small muted">Nenhuma saída hoje.</p>';
+  return L.map(x=>'<div class="res"><span><b class="mono">'+esc(x.placa||'sem placa')+'</b> · rom. '+esc(x.id)+'<br><small>'+x.n+(x.n>1?' notas':' nota')+' · '+nf(x.kg)+' kg · '+(x.saiu?'saiu '+x.saiu.slice(11,16):'ainda no galpão')+(x.occ.length?' · '+x.occ.length+' ocorr.':'')+'</small></span>'+sitPill(x)+'</div>').join('')+'<p style="margin-top:8px"><a class="btn sm" href="#saidas">Ver saídas</a></p>';
+}
+function grpCard(x){
+  const occ=x.occ.length?'<div style="margin-top:8px">'+x.occ.map(o=>'<div class="res"><span><span class="pill bad">'+esc(o.tipo)+'</span> nota <b class="mono">'+esc(o.nota)+'</b> · '+dbr(o.data)+(o.desc?'<br><small>'+esc(o.desc)+'</small>':'')+'</span></div>').join('')+'</div>':'';
+  return '<div class="panel"><div class="res" style="border:0;padding:0"><span><h3 style="margin:0">Romaneio '+esc(x.id)+'</h3><span class="kvline" style="margin:2px 0 0;display:block">Placa '+esc(x.placa||'sem placa')+' · '+(x.saiu?'saiu '+dtbr(x.saiu):'ainda no galpão')+'</span></span>'+sitPill(x)+'</div>'
+   +'<div class="kvline" style="margin-top:6px">'+x.n+(x.n>1?' notas':' nota')+' · '+nf(x.cx)+' caixas · '+nf(x.kg)+' kg · entregues '+x.ent+' de '+x.n+'</div>'
+   +'<p class="small"><b>Rota:</b> '+x.rota.map(esc).join(' → ')+'</p>'+occ
+   +'<details style="margin-top:8px"><summary class="small">Ver as notas</summary><div class="scroll"><table class="t"><thead><tr>'+HEAD+'<th>Entregue em</th></tr></thead><tbody>'+x.cs.map(c=>rowHTML(c,false).replace(/<\/tr>$/,'<td class="mono">'+(c.entregueEm?dtbr(c.entregueEm):'—')+'</td></tr>')).join('')+'</tbody></table></div></details></div>';
+}
+function buildSaidas(){
+  $('#v-saidas').innerHTML='<div class="panel"><div class="row"><label class="f">Dia<input type="date" id="sDia"></label><div style="align-self:flex-end"><button class="btn" id="sHoje" type="button">Hoje</button></div></div><p id="sSum" class="small muted" style="margin-top:8px"></p></div><div id="sBody" class="stack" style="margin-top:12px"></div>';
+  $('#sDia').value=M.dia=today();
+}
+function updateSaidas(){
+  if(!M.dia)M.dia=today();
+  const G=grupos(),t=today();
+  const dia=G.filter(x=>x.saiu&&x.saiu.slice(0,10)===M.dia);
+  const plan=G.filter(x=>x.sit==='planejado');
+  const velhas=M.dia===t?G.filter(x=>x.sit==='emrota'&&x.saiu.slice(0,10)<t):[];
+  const placas=Object.keys(dia.reduce((a,x)=>{a[x.placa||'?']=1;return a},{}));
+  const oc=dia.reduce((a,x)=>a+x.occ.length,0);
+  $('#sSum').textContent=dia.length+(dia.length===1?' saída':' saídas')+' em '+dbr(M.dia)+' · '+placas.length+(placas.length===1?' caminhão':' caminhões')+' · '+nf(dia.reduce((a,x)=>a+x.kg,0))+' kg · '+oc+(oc===1?' ocorrência':' ocorrências');
+  const sec=(ti,l)=>l.length?'<h3 style="margin:8px 0 0">'+ti+'</h3>'+l.map(grpCard).join(''):'';
+  let h=sec('Saídas de '+dbr(M.dia),dia);
+  if(!dia.length)h+='<p class="muted">Nenhuma saída neste dia.</p>';
+  h+=(M.dia===t?sec('Planejadas (ainda no galpão)',plan):'')+sec('Ainda em rota, de dias anteriores',velhas);
+  const lim=addDays(t,-30),O=D.ocorrencias.filter(o=>o.data>=lim).sort((a,b)=>b.data.localeCompare(a.data));
+  h+='<div class="panel"><h3>Ocorrências dos últimos 30 dias</h3>'+(O.length?'<div class="scroll"><table class="t"><thead><tr><th>Data</th><th>Tipo</th><th>Nota</th><th>Romaneio</th><th>Placa</th><th>O que aconteceu</th></tr></thead><tbody>'+O.map(o=>'<tr><td class="mono">'+dbr(o.data)+'</td><td><span class="pill bad">'+esc(o.tipo)+'</span></td><td class="mono"><b>'+esc(o.nota)+'</b></td><td class="mono">'+esc(o.romaneio||'—')+'</td><td class="mono">'+esc(o.placa||'—')+'</td><td>'+esc(o.desc)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Nenhuma ocorrência registrada.</p>')+'</div>';
+  $('#sBody').innerHTML=h;
+}
 
 /* ---------- cabeçalho / avisos ---------- */
 function renderStatus(){
@@ -366,14 +429,14 @@ function renderStatus(){
   if(D.avisos.length){msgs.push('A planilha tem '+D.avisos.length+' linha(s) com problema que não aparecem no mapa:<br>'+D.avisos.slice(0,6).map(esc).join('<br>')+(D.avisos.length>6?'<br>… e mais '+(D.avisos.length-6):''))}
   const el=$('#stat');el.innerHTML=msgs.join('<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">');el.hidden=!msgs.length;
 }
-function renderAll(){renderStatus();updateMapa();updateLista()}
+function renderAll(){renderStatus();updateMapa();updateLista();updateSaidas()}
 
 /* ---------- PIN ---------- */
 const PK='galpao.pin';
 const getPin=()=>{try{return localStorage.getItem(PK)||''}catch(e){return ''}};
 const setPin=v=>{try{v?localStorage.setItem(PK,v):localStorage.removeItem(PK)}catch(e){}};
 function gate(msg){
-  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('.tabs').style.display='none';
+  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('.tabs').style.display='none';
   $('#gate').innerHTML='<div class="panel"><h3>Entrar</h3><p class="small muted" style="margin-bottom:10px">Digite o PIN do galpão.</p><label class="f">PIN<input type="password" id="pin" inputmode="numeric" autocomplete="off"></label>'+(msg?'<div class="notice bad" style="margin-top:10px">'+esc(msg)+'</div>':'')+'<p style="margin-top:12px"><button class="btn primary big" id="pinOk" type="button">Entrar</button></p></div>';
   $('#pin').focus();
 }
@@ -402,7 +465,7 @@ async function load(manual){
     if(manual===true)toast('Atualizado.');
   }catch(e){
     offline=true;
-    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.</div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true}
+    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.</div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true}
     else renderStatus();
   }finally{busy=false}
 }
@@ -410,20 +473,30 @@ document.addEventListener('click',e=>{if(e.target.id==='retry'){$('#gate').hidde
 
 /* ---------- dados de demonstração ---------- */
 function demo(){
-  const t=today(),a=n=>n==null?'':addDays(t,n);
-  const L=[['48211','Farmácia Modelo','Guarapari','ES',14,412.5,-5,-2,-1,null,'C-01',''],
-  ['48212','Clínica Exemplo','Vitória','ES',22,640,-4,-2,0,null,'C-02',''],
-  ['48213','Distribuidora Teste','Vila Velha','ES',9,180,-4,-2,1,null,'C-02',''],
-  ['48214','Hospital Modelo','Juiz de Fora','MG',30,820,-3,-1,2,null,'B-03',''],
-  ['48215','Laboratório Exemplo','Belo Horizonte','MG',18,515,-3,-1,3,null,'B-04',''],
-  ['48216','Farmácia Modelo','Niterói','RJ',12,260,-2,-1,1,null,'A-01',''],
-  ['48217','Clínica Exemplo','Rio de Janeiro','RJ',40,1100,-2,0,2,null,'A-02',''],
-  ['48218','Distribuidora Teste','Cachoeiro de Itapemirim','ES',16,390,-6,-4,-2,null,'D-03','Entregar no depósito, das 8h às 16h'],
-  ['48219','Hospital Modelo','Petrópolis','RJ',7,95,-1,0,null,null,'',''],
-  ['48200','Laboratório Exemplo','Volta Redonda','RJ',11,240,-8,-6,-4,-3,'A-03','']];
+  const t=today(),a=n=>n==null?'':addDays(t,n),hh=()=>pad(new Date().getHours())+':'+pad(new Date().getMinutes());
+  // nota, cliente, cidade, UF, caixas, kg, emissão, chegada, prazo, entregue, baia, obs, romaneio, placa, saída(dia), saída(hora)
+  const L=[['48211','Farmácia Modelo','Guarapari','ES',14,412.5,-5,-2,-1,null,'C-01','','','',null,''],
+  ['48212','Clínica Exemplo','Vitória','ES',22,640,-4,-2,0,null,'C-02','','','',null,''],
+  ['48213','Distribuidora Teste','Vila Velha','ES',9,180,-4,-2,1,null,'C-02','','','',null,''],
+  ['48214','Hospital Modelo','Juiz de Fora','MG',30,820,-3,-1,2,null,'B-03','','','',null,''],
+  ['48215','Laboratório Exemplo','Belo Horizonte','MG',18,515,-3,-1,3,null,'B-04','','','',null,''],
+  ['48216','Farmácia Modelo','Niterói','RJ',12,260,-2,-1,1,null,'A-01','','R-3003','ABC1D23',null,''],
+  ['48217','Clínica Exemplo','Rio de Janeiro','RJ',40,1100,-2,0,2,null,'A-02','','R-3003','ABC1D23',null,''],
+  ['48218','Distribuidora Teste','Cachoeiro de Itapemirim','ES',16,390,-6,-4,-2,null,'D-03','Entregar no depósito, das 8h às 16h','','',null,''],
+  ['48219','Hospital Modelo','Petrópolis','RJ',7,95,-1,0,null,null,'','','','',null,''],
+  ['48200','Laboratório Exemplo','Volta Redonda','RJ',11,240,-8,-6,-4,-3,'A-03','','R-2990','XYZ4E56',-3,'08:00'],
+  ['48101','Farmácia Modelo','Niterói','RJ',10,210,-3,-2,0,0,'','','R-3001','ABC1D23',0,'07:40'],
+  ['48102','Hospital Modelo','Macaé','RJ',25,700,-3,-2,0,null,'','','R-3001','ABC1D23',0,'07:40'],
+  ['48103','Clínica Exemplo','Campos dos Goytacazes','RJ',8,150,-3,-2,1,null,'','','R-3001','ABC1D23',0,'07:40'],
+  ['48104','Distribuidora Teste','Vitória','ES',20,560,-3,-2,0,0,'','','R-3002','XYZ4E56',0,'08:15'],
+  ['48105','Laboratório Exemplo','Guarapari','ES',12,330,-3,-2,0,null,'','','R-3002','XYZ4E56',0,'08:15'],
+  ['48099','Farmácia Modelo','Petrópolis','RJ',6,90,-4,-3,-1,-1,'','','R-2999','ABC1D23',-1,'14:00'],
+  ['48098','Hospital Modelo','Teresópolis','RJ',9,140,-4,-3,-1,null,'','','R-2999','ABC1D23',-1,'14:00']];
   const baias=[];['A','B','C','D'].forEach(r=>{for(let i=1;i<=6;i++)baias.push(r+'-'+pad(i))});
-  return {ok:true,atualizado:t+'T'+pad(new Date().getHours())+':'+pad(new Date().getMinutes()),baias,avisos:[],
-    cargas:L.map(x=>({nota:x[0],cliente:x[1],cidade:x[2],uf:x[3],caixas:x[4],kg:x[5],emissao:a(x[6]),chegada:a(x[7])+'T08:30',prazo:a(x[8]),entregue:x[9]==null?'':a(x[9])+'T15:00',baia:x[10],obs:x[11]}))};
+  const e=(x)=>x[9]==null?'':a(x[9])+'T15:00';
+  return {ok:true,atualizado:t+'T'+hh(),baias,avisos:[],
+    cargas:L.map(x=>({nota:x[0],cliente:x[1],cidade:x[2],uf:x[3],caixas:x[4],kg:x[5],emissao:a(x[6]),chegada:a(x[7])+'T08:30',prazo:a(x[8]),entregue:e(x),baia:x[10],obs:x[11],romaneio:x[12],placa:x[13],saiu:x[14]==null?'':a(x[14])+'T'+x[15]})),
+    ocorrencias:[{data:a(0),nota:'48102',tipo:'Avaria',desc:'2 caixas amassadas na descarga',romaneio:'R-3001',placa:'ABC1D23'},{data:a(-1),nota:'48099',tipo:'Falta de material',desc:'Veio 1 caixa a menos que o conferido',romaneio:'R-2999',placa:'ABC1D23'}]};
 }
 
 /* ---------- eventos e rotas ---------- */
@@ -433,17 +506,19 @@ $('#v-mapa').addEventListener('click',e=>{
   if(b.dataset.baia||b.dataset.sel){M.sel=b.dataset.baia||b.dataset.sel;updateMapa();const d=$('#gDetail');if(d&&b.dataset.sel&&d.scrollIntoView)d.scrollIntoView({block:'nearest',behavior:'smooth'});return}
   if(b.dataset.f){M.f=b.dataset.f;updateMapa()}
 });
+$('#v-saidas').addEventListener('change',e=>{if(e.target.id==='sDia'&&e.target.value){M.dia=e.target.value;updateSaidas()}});
+$('#v-saidas').addEventListener('click',e=>{if(e.target.id==='sHoje'){M.dia=today();$('#sDia').value=M.dia;updateSaidas()}});
 $('#v-lista').addEventListener('input',e=>{if(e.target.id==='lQ'){M.q=e.target.value;updateLista()}});
 $('#v-lista').addEventListener('change',e=>{if(e.target.id==='lSit'){M.sit=e.target.value;updateLista()}});
 function route(){
-  const v=(location.hash||'#mapa').slice(1)==='lista'?'lista':'mapa';
+  const h=(location.hash||'#mapa').slice(1),v=h==='lista'||h==='saidas'?h:'mapa';
   if(!$('#gate').hidden)return;
-  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';
+  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';$('#v-saidas').hidden=v!=='saidas';
   $$('.tabs a').forEach(a=>{if(a.dataset.tab===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   if(v==='lista'){const q=$('#lQ');if(q&&q.value!==M.q)q.value=M.q;updateLista()}else{const q=$('#gQ');if(q&&q.value!==M.q)q.value=M.q}
 }
 window.addEventListener('hashchange',route);
-buildMapa();buildLista();
+buildMapa();buildLista();buildSaidas();
 renderStatus();
 load();
 if(API){
