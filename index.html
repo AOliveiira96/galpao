@@ -447,6 +447,15 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pin'){$('#pinOk').click()}});
 
 /* ---------- carregar ---------- */
+function motivo(c){
+  c=String(c||'');
+  if(c==='rede'||c==='resposta'||c==='The user aborted a request.'||/abort/i.test(c))return 'Motivo provável: a planilha não respondeu. Confira se a implantação do Apps Script está com acesso "Qualquer pessoa" e se o link no config.js está certo (termina em /exec).';
+  if(c==='config')return 'Motivo: o PIN ainda não foi definido no Apps Script (rode a função definirPin).';
+  if(c==='abas')return 'Motivo: a planilha precisa ter as abas "Cargas" e "Baias", com esses nomes.';
+  if(c.indexOf('colunas')===0)return 'Motivo: faltam colunas na aba Cargas ('+c.slice(8)+'). Confira os nomes dos títulos.';
+  if(c==='falha')return 'Motivo: o Apps Script deu erro ao ler a planilha. Veja em Execuções, no Apps Script.';
+  return 'Código do erro: '+c;
+}
 async function load(manual){
   if(busy)return;busy=true;
   try{
@@ -454,18 +463,21 @@ async function load(manual){
     const pin=getPin();
     if(!pin){gate();return}
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
-    const r=await fetch(API+(API.indexOf('?')>=0?'&':'?')+'pin='+encodeURIComponent(pin),{cache:'no-store',signal:ctl.signal});
+    let r;
+    try{r=await fetch(API+(API.indexOf('?')>=0?'&':'?')+'pin='+encodeURIComponent(pin),{cache:'no-store',signal:ctl.signal})}
+    catch(e){clearTimeout(to);throw new Error('rede')}
     clearTimeout(to);
-    const j=await r.json();
+    let j;
+    try{j=await r.json()}catch(e){throw new Error('resposta')}
     if(!j.ok){
       if(j.erro==='pin'){setPin('');gate('PIN incorreto.');return}
-      throw new Error(j.erro||'erro')
+      throw new Error(j.erro||'falha')
     }
     ingest(j);loaded=true;offline=false;ungate();renderAll();
     if(manual===true)toast('Atualizado.');
   }catch(e){
     offline=true;
-    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.</div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true}
+    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.<br><small>'+esc(motivo(e&&e.message))+'</small></div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true}
     else renderStatus();
   }finally{busy=false}
 }
