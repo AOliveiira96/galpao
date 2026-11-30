@@ -209,6 +209,11 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
 .rn{font:500 11px var(--mono);color:var(--muted);margin-left:3px}
 .btn.rhit{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .btn.rdim{opacity:.45}
+.foot{margin:24px 0 8px;font-size:12px;text-align:center}.foot a{color:var(--muted)}
+input[type=password],input[type=date],input[type=datetime-local]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 9px;min-width:0;width:100%}
+textarea{resize:vertical}
+.tabs a[hidden]{display:none}
+.btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 
 </style>
 </head>
@@ -226,6 +231,7 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
     <a href="#saidas" data-tab="saidas">Saídas</a>
     <a href="#lista" data-tab="lista">Lista</a>
     <a href="#indicadores" data-tab="indicadores">Indicadores</a>
+    <a href="#registrar" data-tab="registrar" id="tabReg" hidden>Registrar</a>
   </nav>
   <main>
     <section id="gate" hidden></section>
@@ -233,8 +239,10 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
     <section id="v-mapa" aria-label="Mapa do galpão"></section>
     <section id="v-saidas" aria-label="Saídas e romaneios" hidden></section>
     <section id="v-indicadores" aria-label="Indicadores" hidden></section>
+    <section id="v-registrar" aria-label="Área de registro" hidden></section>
     <section id="v-lista" aria-label="Lista de notas" hidden></section>
   </main>
+  <footer class="foot"><a href="#registrar">Área de registro</a></footer>
 </div>
 <div id="modal" class="modal" hidden>
   <div id="mBox" class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">
@@ -275,7 +283,7 @@ function ingest(j){
   D.baias=ids;D.layout={rows,cols};
   D.cargas=(j.cargas||[]).map((c,i)=>{
     const ok=ids.indexOf(c.baia)>=0;
-    return {id:i,nota:String(c.nota),cliente:c.cliente||'',cidade:c.cidade||'',uf:(c.uf||'').toUpperCase(),
+    return {id:i,linha:+c.linha||0,nota:String(c.nota),cliente:c.cliente||'',cidade:c.cidade||'',uf:(c.uf||'').toUpperCase(),
       caixas:+c.caixas||0,kg:+c.kg||0,emissao:c.emissao||'',chegada:c.chegada||'',prazo:c.prazo||'',
       entregueEm:c.entregue||'',baia:ok?c.baia:REC,baiaTxt:c.baia||'',obs:c.obs||'',
       romaneio:String(c.romaneio||''),placa:c.placa||'',saiu:c.saiu||'',
@@ -537,7 +545,7 @@ const getPin=()=>{try{return localStorage.getItem(PK)||''}catch(e){return ''}};
 const setPin=v=>{try{v?localStorage.setItem(PK,v):localStorage.removeItem(PK)}catch(e){}};
 function gate(msg){
   M.open=false;$('#modal').hidden=true;document.body.style.overflow='';
-  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('#v-indicadores').hidden=true;$('.tabs').style.display='none';
+  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('#v-indicadores').hidden=true;$('#v-registrar').hidden=true;$('.tabs').style.display='none';
   $('#gate').innerHTML='<div class="panel"><h3>Entrar</h3><p class="small muted" style="margin-bottom:10px">Digite o PIN do galpão.</p><label class="f">PIN<input type="password" id="pin" inputmode="numeric" autocomplete="off"></label>'+(msg?'<div class="notice bad" style="margin-top:10px">'+esc(msg)+'</div>':'')+'<p style="margin-top:12px"><button class="btn primary big" id="pinOk" type="button">Entrar</button></p></div>';
   $('#pin').focus();
 }
@@ -560,7 +568,7 @@ function motivo(c){
 async function load(manual){
   if(busy)return;busy=true;
   try{
-    if(!API){ingest(demo());loaded=true;offline=false;ungate();renderAll();return}
+    if(!API){if(!DEMOJ)DEMOJ=demo();ingest(DEMOJ);loaded=true;offline=false;ungate();renderAll();return}
     const pin=getPin();
     if(!pin){gate();return}
     const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
@@ -574,7 +582,7 @@ async function load(manual){
       if(j.erro==='pin'){setPin('');gate('PIN incorreto.');return}
       throw new Error(j.erro||'falha')
     }
-    ingest(j);loaded=true;offline=false;ungate();renderAll();
+    ingest(j);loaded=true;offline=false;ungate();renderAll();refreshReg();
     if(manual===true)toast('Atualizado.');
   }catch(e){
     offline=true;
@@ -608,7 +616,7 @@ function demo(){
   const baias=[];['A','B','C','D'].forEach(r=>{for(let i=1;i<=6;i++)baias.push(r+'-'+pad(i))});
   const e=(x)=>x[9]==null?'':a(x[9])+'T15:00';
   return {ok:true,atualizado:t+'T'+hh(),baias,avisos:[],
-    cargas:L.map(x=>({nota:x[0],cliente:x[1],cidade:x[2],uf:x[3],caixas:x[4],kg:x[5],emissao:a(x[6]),chegada:a(x[7])+'T08:30',prazo:a(x[8]),entregue:e(x),baia:x[10],obs:x[11],romaneio:x[12],placa:x[13],saiu:x[14]==null?'':a(x[14])+'T'+x[15]})),
+    cargas:L.map((x,i)=>({nota:x[0],cliente:x[1],cidade:x[2],uf:x[3],caixas:x[4],kg:x[5],emissao:a(x[6]),chegada:a(x[7])+'T08:30',prazo:a(x[8]),entregue:e(x),baia:x[10],obs:x[11],romaneio:x[12],placa:x[13],saiu:x[14]==null?'':a(x[14])+'T'+x[15],linha:i+2})),
     ocorrencias:[{data:a(0),nota:'48102',tipo:'Avaria',desc:'2 caixas amassadas na descarga',romaneio:'R-3001',placa:'ABC1D23'},{data:a(-1),nota:'48099',tipo:'Falta de material',desc:'Veio 1 caixa a menos que o conferido',romaneio:'R-2999',placa:'ABC1D23'}]};
 }
 
@@ -637,6 +645,242 @@ document.addEventListener('keydown',e=>{
   }
 });
 
+/* ---------- área de registro (dar saída / nova nota) ---------- */
+const EK='galpao.edit',DEMO_PIN='1234';
+const R={user:null,tab:'saida',step:'form',sel:{},s:{q:'',txt:'',romaneio:'',placa:'',motorista:'',saiu:''},n:null,rid:null,sending:false,msg:'',msgKind:'',done:''};
+try{const j=JSON.parse(sessionStorage.getItem(EK)||'null');if(j&&j.quem&&j.pin)R.user=j}catch(e){}
+const nowLocal=()=>{const d=new Date();return isoDate(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+const novoId=()=>{const a=new Uint8Array(12);(window.crypto||{getRandomValues:x=>x.forEach((_,i)=>x[i]=Math.random()*256)}).getRandomValues(a);return 'g'+Array.from(a).map(b=>b.toString(16).padStart(2,'0')).join('')};
+const normPlaca=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const RE_PL=/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/,RE_COD=/^[A-Za-z0-9\-\/]{1,20}$/;
+function novoN(){return {nota:'',cliente:'',cidade:'',uf:'',caixas:'',kg:'',emissao:today(),chegada:nowLocal(),prazo:'',baia:'',obs:''}}
+R.n=novoN();R.s.saiu=nowLocal();
+const galpao=()=>D.cargas.filter(c=>c.status==='galpao');
+const selList=()=>galpao().filter(c=>R.sel[c.linha]);
+
+const ERR={
+  bloqueado:'Muitas tentativas erradas. Espere 10 minutos e tente de novo.',
+  quem:'Digite seu nome (pelo menos 2 letras).',
+  config_edicao:'O PIN de edição ainda não foi definido. Na planilha, use o menu Galpão › Definir ou trocar o PIN de edição.',
+  nota_invalida:'O número da nota só pode ter letras, números, traço ou barra (até 20 caracteres).',
+  cidade:'Informe a cidade.',uf:'A UF precisa ter 2 letras (ex.: ES).',caixas:'Caixas: use um número inteiro maior que zero.',
+  peso:'Peso: use um número (ex.: 340,5).',emissao:'Data de emissão inválida ou no futuro.',chegada:'Data e hora de chegada inválidas.',
+  prazo:'Entrega prevista inválida.',baia:'Baia inválida. Use o formato Rua-número, ex.: E-07.',
+  romaneio:'Informe o número do romaneio (letras, números, traço ou barra).',placa:'Placa inválida. Ex.: ABC1D23 ou ABC-1234.',
+  saida_data:'Data e hora da saída inválidas ou no futuro.',itens:'Escolha de 1 a 100 notas.',
+  saida_antes_chegada:'A saída não pode ser antes da chegada de alguma nota selecionada.',
+  id:'Pedido inválido. Atualize a página e tente de novo.',pedido:'Pedido inválido. Atualize a página e tente de novo.'
+};
+function msgErro(j){
+  const e=j&&j.erro;
+  if(e==='rede')return 'Sem resposta da planilha. Pode tentar de novo: o sistema não duplica o registro.';
+  if(e==='duplicada')return 'Essa nota já está no galpão'+(j.linha?' (linha '+j.linha+' da planilha)':'')+'. Nada foi gravado.';
+  if(e==='nota_indisponivel')return 'Alguma nota já saiu ou mudou na planilha. Atualizei a tela: confira a seleção e tente de novo. Nada foi gravado.';
+  if(e==='romaneio_placa')return 'O romaneio já foi usado com outra placa'+(j.placa?' ('+j.placa+')':'')+'. Confira o número do romaneio e a placa.';
+  if(ERR[e])return ERR[e];
+  if(String(e).indexOf('colunas')===0||e==='abas')return motivo(e);
+  return 'Não consegui gravar ('+(e||'erro')+'). Nada foi duplicado; veja a planilha antes de tentar de novo.';
+}
+
+/* ---- comunicação ---- */
+async function enviar(acao,dados,pinIn,quemIn){
+  const u=R.user,pin=pinIn||(u&&u.pin),quem=quemIn||(u&&u.quem);
+  if(!API)return demoPost(acao,dados,pin,quem);
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),30000);
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao,pin,quem,id:R.rid,dados}),signal:ctl.signal,cache:'no-store'});
+    return await r.json();
+  }catch(e){return {ok:false,erro:'rede'}}
+  finally{clearTimeout(to)}
+}
+function sair(msg){R.user=null;try{sessionStorage.removeItem(EK)}catch(e){}R.msg=msg||'';R.msgKind='bad';R.step='form';renderReg();syncTab()}
+
+/* ---- simulação (modo demonstração, sem planilha) ---- */
+let DEMOJ=null;
+function demoPost(acao,d,pin,quem){
+  return new Promise(res=>setTimeout(()=>{
+    if(pin!==DEMO_PIN)return res({ok:false,erro:'pin'});
+    if(String(quem||'').trim().length<2)return res({ok:false,erro:'quem'});
+    if(acao==='login')return res({ok:true});
+    const J=DEMOJ;
+    if(acao==='nota'){
+      if(J.cargas.some(c=>String(c.nota)===String(d.nota).trim()&&c.cliente===d.cliente&&!c.entregue))return res({ok:false,erro:'duplicada',linha:2});
+      const baia=String(d.baia||'').toUpperCase();
+      J.cargas.push({nota:String(d.nota).trim(),cliente:d.cliente,cidade:d.cidade,uf:String(d.uf).toUpperCase(),caixas:+d.caixas,kg:+String(d.kg).replace(',','.'),emissao:d.emissao,chegada:d.chegada,prazo:d.prazo,entregue:'',baia,obs:d.obs,romaneio:'',placa:'',saiu:'',linha:J.cargas.length+2});
+      if(baia&&J.baias.indexOf(baia)<0)J.baias.push(baia);
+      return res({ok:true,baia,linha:J.cargas.length+1});
+    }
+    let n=0;
+    for(const it of d.itens){const c=J.cargas.find(x=>x.linha===it.linha&&String(x.nota)===String(it.nota));if(!c||c.saiu)return res({ok:false,erro:'nota_indisponivel'})}
+    for(const it of d.itens){const c=J.cargas.find(x=>x.linha===it.linha);c.romaneio=d.romaneio;c.placa=normPlaca(d.placa);c.saiu=d.saiu;n++}
+    res({ok:true,notas:n});
+  },250));
+}
+
+/* ---- tela ---- */
+function field(l,id,v,extra){return '<label class="f">'+l+'<input id="'+id+'" value="'+esc(v)+'" '+(extra||'type="text"')+'></label>'}
+function renderReg(){
+  const el=$('#v-registrar');if(!el)return;
+  const msg=R.msg?'<div class="notice '+(R.msgKind==='ok'?'':R.msgKind==='warn'?'warn':'bad')+'" role="alert" style="margin:0 0 12px">'+esc(R.msg)+'</div>':'';
+  if(!R.user){
+    el.innerHTML='<div class="panel" style="max-width:460px"><h3>Área de registro</h3><p class="small muted" style="margin-bottom:10px">Só para quem lança notas e saídas. Use seu nome e o PIN de edição (diferente do PIN de consulta).</p>'+msg
+      +'<div class="stack">'+field('Seu nome','eNome','','type="text" autocomplete="off" maxlength="40"')+field('PIN de edição','ePin','','type="password" inputmode="numeric" autocomplete="off"')+'</div>'
+      +(API?'':'<p class="small muted" style="margin-top:8px">Modo demonstração: PIN de edição 1234.</p>')
+      +'<p style="margin-top:12px"><button class="btn primary big" id="eEntrar" type="button">Entrar</button></p></div>';
+    return;
+  }
+  const tabs='<div class="chips" style="margin-bottom:12px"><button class="btn sm'+(R.tab==='saida'?' on':'')+'" data-rt="saida" aria-pressed="'+(R.tab==='saida')+'">Dar saída</button><button class="btn sm'+(R.tab==='nota'?' on':'')+'" data-rt="nota" aria-pressed="'+(R.tab==='nota')+'">Nova nota</button><span class="muted small" style="margin-left:auto;align-self:center">'+esc(R.user.quem)+' · <button class="btn sm" id="eSair" type="button">Sair</button></span></div>';
+  let body='';
+  if(R.done){
+    body='<div class="panel"><div class="notice" role="status">'+esc(R.done)+'</div><p style="margin-top:12px"><button class="btn primary big" id="eOutra" type="button">'+(R.tab==='saida'?'Registrar outra saída':'Registrar outra nota')+'</button></p></div>';
+  }else if(R.tab==='saida')body=R.step==='confirma'?confirmaHTML():saidaHTML();
+  else body=notaHTML();
+  el.innerHTML=tabs+msg+body;
+  if(!R.done&&R.tab==='saida'&&R.step==='form')updateRegList();
+  if(!R.done&&R.tab==='nota')updateHint();
+}
+function saidaHTML(){
+  const s=R.s;
+  return '<div class="cols"><div class="stack"><div class="panel"><h3>1. Escolha as notas</h3>'
+  +'<label class="f">Colar números das notas do romaneio<textarea id="sTxt" rows="2" placeholder="Ex.: 48211 48212, 48213">'+esc(s.txt)+'</textarea></label>'
+  +'<p style="margin:8px 0"><button class="btn sm" id="sSel" type="button">Selecionar essas notas</button></p>'
+  +'<label class="f">Ou procure na lista<input type="text" id="sQ" value="'+esc(s.q)+'" placeholder="Nota, cliente ou cidade" autocomplete="off"></label>'
+  +'<div id="sList" style="margin-top:10px"></div></div></div>'
+  +'<div class="stack"><div class="panel"><h3>2. Dados da viagem</h3><div class="stack">'
+  +field('Romaneio','sRom',s.romaneio,'type="text" maxlength="20" autocomplete="off"')
+  +field('Placa do caminhão','sPla',s.placa,'type="text" maxlength="8" autocomplete="off" style="text-transform:uppercase"')
+  +field('Motorista (opcional, fica só na planilha)','sMot',s.motorista,'type="text" maxlength="60" autocomplete="off"')
+  +field('Saída','sSai',s.saiu,'type="datetime-local"')
+  +'</div><div id="sTot" class="notice" style="margin-top:12px"></div><p style="margin-top:12px"><button class="btn primary big" id="sRev" type="button">Revisar saída</button></p></div></div></div>';
+}
+function updateRegList(){
+  const el=$('#sList');if(!el)return;
+  // notas escolhidas que saíram da planilha: tira da seleção
+  const vivas={};galpao().forEach(c=>{vivas[c.linha]=1});
+  let caiu=0;Object.keys(R.sel).forEach(k=>{if(!vivas[k]){delete R.sel[k];caiu++}});
+  if(caiu)toast(caiu+' nota(s) escolhida(s) já saíram do galpão e foram tiradas da seleção.');
+  const q=R.s.q.trim().toLowerCase();
+  const l=galpao().filter(c=>R.sel[c.linha]||!q||matchText(c,q)).sort((a,b)=>(R.sel[b.linha]?1:0)-(R.sel[a.linha]?1:0)||(a.prazo||'9999').localeCompare(b.prazo||'9999')).slice(0,80);
+  el.innerHTML=l.length?l.map(c=>'<label class="res" style="cursor:pointer"><span><input type="checkbox" data-l="'+c.linha+'"'+(R.sel[c.linha]?' checked':'')+' style="width:auto;margin-right:8px;vertical-align:middle;position:static;opacity:1;pointer-events:auto;height:auto"><b class="mono">'+esc(c.nota)+'</b> · '+esc(c.cliente||'sem cliente')+'<br><small>'+esc(c.cidade)+'/'+esc(c.uf)+' · '+nf(c.caixas)+' cx · '+kgf(c.kg)+' kg · '+esc(baiaNome(c.baia))+(c.prazo?' · prazo '+dbr(c.prazo):'')+'</small></span></label>').join('')+(galpao().length>80?'<p class="small muted">Mostrando 80. Use a busca para achar as outras.</p>':''):'<p class="muted">Nenhuma nota encontrada no galpão.</p>';
+  const S=selList();$('#sTot').innerHTML=S.length?'<b>'+S.length+'</b> nota(s) · <b>'+nf(S.reduce((a,c)=>a+c.caixas,0))+'</b> caixas · <b>'+kgf(S.reduce((a,c)=>a+c.kg,0))+'</b> kg':'Nenhuma nota escolhida ainda.';
+}
+function confirmaHTML(){
+  const S=selList(),s=R.s;
+  return '<div class="panel"><h3>Confira antes de confirmar</h3><div class="kv-wrap"><dl class="kv"><dt>Romaneio</dt><dd>'+esc(s.romaneio)+'</dd><dt>Placa</dt><dd class="mono">'+esc(normPlaca(s.placa))+'</dd><dt>Motorista</dt><dd>'+esc(s.motorista||'não informado')+'</dd><dt>Saída</dt><dd>'+esc(dtbr(s.saiu))+'</dd><dt>Registrado por</dt><dd>'+esc(R.user.quem)+'</dd></dl></div>'
+  +'<div style="margin-top:8px">'+S.map(c=>'<div class="res"><span><b class="mono">'+esc(c.nota)+'</b> · '+esc(c.cliente||'sem cliente')+'<br><small>'+esc(c.cidade)+'/'+esc(c.uf)+' · '+nf(c.caixas)+' cx · '+kgf(c.kg)+' kg · '+esc(baiaNome(c.baia))+'</small></span></div>').join('')+'</div>'
+  +'<div class="notice warn" style="margin-top:12px"><b>'+S.length+'</b> nota(s) vão sair do galpão e ficar “em rota”. Isso grava na planilha.</div>'
+  +'<p style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn big" id="sVoltar" type="button">Voltar</button><button class="btn primary big" id="sOk" type="button"'+(R.sending?' disabled':'')+'>'+(R.sending?'Gravando…':'Confirmar saída')+'</button></p></div>';
+}
+function notaHTML(){
+  const n=R.n,cid=Array.from(new Set(D.cargas.map(c=>c.cidade).filter(Boolean))).sort();
+  const dl='<datalist id="dlCid">'+cid.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist><datalist id="dlBaia">'+D.baias.map(b=>'<option value="'+esc(b)+'">').join('')+'</datalist>';
+  return '<div class="panel"><h3>Nova nota no galpão</h3>'+dl+'<div class="stack">'
+  +field('Número da nota','nNota',n.nota,'type="text" maxlength="20" autocomplete="off"')
+  +field('Cliente','nCli',n.cliente,'type="text" maxlength="80" autocomplete="off"')
+  +field('Cidade','nCid',n.cidade,'type="text" list="dlCid" maxlength="60" autocomplete="off"')
+  +field('UF','nUf',n.uf,'type="text" maxlength="2" autocomplete="off" style="text-transform:uppercase;max-width:90px"')
+  +field('Caixas','nCx',n.caixas,'type="text" inputmode="numeric" autocomplete="off"')
+  +field('Peso (kg)','nKg',n.kg,'type="text" inputmode="decimal" autocomplete="off"')
+  +field('Emissão','nEmi',n.emissao,'type="date"')
+  +field('Chegada ao galpão','nChe',n.chegada,'type="datetime-local"')
+  +'<div><label class="f">Entrega prevista<input id="nPra" type="date" value="'+esc(n.prazo)+'"></label><div class="chips" style="margin-top:6px">'+[['Hoje',0],['+1 dia',1],['+2 dias',2],['+3 dias',3],['+5 dias',5]].map(x=>'<button class="btn sm" type="button" data-pz="'+x[1]+'">'+x[0]+'</button>').join('')+'</div></div>'
+  +'<div><label class="f">Baia<input id="nBaia" type="text" list="dlBaia" value="'+esc(n.baia)+'" maxlength="7" autocomplete="off" placeholder="Ex.: E-07" style="text-transform:uppercase"></label><p id="nHint" class="small muted" style="margin-top:4px"></p></div>'
+  +field('Observação (opcional)','nObs',n.obs,'type="text" maxlength="200" autocomplete="off"')
+  +'</div><p style="margin-top:12px"><button class="btn primary big" id="nOk" type="button"'+(R.sending?' disabled':'')+'>'+(R.sending?'Gravando…':'Gravar nota')+'</button></p></div>';
+}
+function updateHint(){
+  const h=$('#nHint');if(!h)return;
+  const c=R.n.cidade.trim().toLowerCase();if(!c){h.textContent='Deixe em branco se ainda não sabe a baia.';return}
+  const m={};galpao().filter(x=>x.cidade.toLowerCase()===c&&x.baia!==REC).forEach(x=>{m[x.baia]=(m[x.baia]||0)+1});
+  const k=Object.keys(m);h.textContent=k.length?'Já tem nota de '+R.n.cidade+' em: '+k.map(b=>b+' ('+m[b]+')').join(', ')+'.':'Nenhuma outra nota dessa cidade no galpão.';
+}
+
+/* ---- ações ---- */
+function lerForm(){
+  const g=id=>{const e=$('#'+id);return e?e.value:''};
+  if(R.tab==='saida'&&R.step==='form'&&$('#sRom')){R.s.q=g('sQ');R.s.txt=g('sTxt');R.s.romaneio=g('sRom').trim();R.s.placa=g('sPla');R.s.motorista=g('sMot').trim();R.s.saiu=g('sSai')}
+  if(R.tab==='nota'&&$('#nNota')){Object.assign(R.n,{nota:g('nNota').trim(),cliente:g('nCli').trim(),cidade:g('nCid').trim(),uf:g('nUf').trim().toUpperCase(),caixas:g('nCx').trim(),kg:g('nKg').trim(),emissao:g('nEmi'),chegada:g('nChe'),prazo:g('nPra'),baia:g('nBaia').trim().toUpperCase(),obs:g('nObs').trim()})}
+}
+function aviso(m,k){R.msg=m;R.msgKind=k||'bad';renderReg();window.scrollTo(0,0)}
+async function revisarSaida(){
+  lerForm();const s=R.s,S=selList(),agora=nowLocal();
+  if(!S.length)return aviso('Escolha pelo menos uma nota.');
+  if(!RE_COD.test(s.romaneio))return aviso(ERR.romaneio);
+  if(!RE_PL.test(normPlaca(s.placa)))return aviso(ERR.placa);
+  if(!s.saiu||s.saiu>agora)return aviso(ERR.saida_data);
+  if(S.some(c=>c.chegada&&s.saiu<c.chegada.slice(0,16)))return aviso(ERR.saida_antes_chegada);
+  R.msg='';R.step='confirma';R.rid=null;renderReg();window.scrollTo(0,0);
+}
+async function gravar(acao,dados){
+  if(R.sending)return;
+  R.sending=true;R.rid=R.rid||novoId();renderReg();
+  const j=await enviar(acao,dados);
+  R.sending=false;
+  if(j&&j.ok){
+    R.rid=null;R.msg='';
+    if(acao==='saida'){R.done='Saída registrada: '+j.notas+' nota(s) no romaneio '+R.s.romaneio+', placa '+normPlaca(R.s.placa)+'.';R.sel={};R.s={q:'',txt:'',romaneio:'',placa:'',motorista:'',saiu:nowLocal()};R.step='form'}
+    else{R.done='Nota '+R.n.nota+' gravada'+(j.baia?' na baia '+j.baia:' (sem baia)')+'.';R.n=novoN()}
+    renderReg();load(true);window.scrollTo(0,0);return;
+  }
+  if(j&&j.erro==='pin'){return sair('PIN de edição incorreto ou trocado. Entre de novo.')}
+  if(j&&(j.erro==='bloqueado'))return sair(msgErro(j));
+  if(j&&j.erro!=='rede')R.rid=null;
+  if(j&&j.erro==='nota_indisponivel'){R.step='form';load(true)}
+  aviso(msgErro(j));
+}
+function enviarSaida(){
+  const S=selList(),s=R.s;
+  gravar('saida',{romaneio:s.romaneio,placa:normPlaca(s.placa),motorista:s.motorista,saiu:s.saiu,itens:S.map(c=>({linha:c.linha,nota:c.nota}))});
+}
+function enviarNota(){
+  lerForm();const n=R.n;
+  if(!n.nota)return aviso('Digite o número da nota.');
+  if(!n.cidade||!/^[A-Za-z]{2}$/.test(n.uf))return aviso(!n.cidade?ERR.cidade:ERR.uf);
+  if(!/^[0-9]+$/.test(n.caixas)||+n.caixas<1)return aviso(ERR.caixas);
+  if(!/^[0-9]+([.,][0-9]+)?$/.test(n.kg))return aviso(ERR.peso);
+  if(!n.emissao||!n.chegada)return aviso('Preencha a emissão e a chegada.');
+  gravar('nota',{nota:n.nota,cliente:n.cliente,cidade:n.cidade,uf:n.uf,caixas:n.caixas,kg:n.kg,emissao:n.emissao,chegada:n.chegada,prazo:n.prazo,baia:n.baia,obs:n.obs});
+}
+async function entrar(){
+  if(R.sending)return;
+  const quem=$('#eNome').value.trim(),pin=$('#ePin').value.trim();
+  if(quem.length<2)return aviso(ERR.quem);
+  if(!pin)return aviso('Digite o PIN de edição.');
+  R.sending=true;$('#eEntrar').disabled=true;
+  const j=await enviar('login',{},pin,quem);R.sending=false;
+  if(j&&j.ok){R.user={quem,pin};try{sessionStorage.setItem(EK,JSON.stringify(R.user))}catch(e){}R.msg='';renderReg();syncTab();return}
+  R.msg=j&&j.erro==='pin'?'PIN de edição incorreto.':msgErro(j);R.msgKind='bad';renderReg();
+}
+function selecionarColados(){
+  lerForm();
+  const toks=R.s.txt.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean),G=galpao(),nao=[];
+  const sem0=x=>x.replace(/^0+/,'');
+  toks.forEach(t=>{const c=G.find(x=>x.nota===t)||G.find(x=>sem0(x.nota)===sem0(t));if(c)R.sel[c.linha]=1;else nao.push(t)});
+  R.msg=nao.length?'Não achei no galpão: '+nao.join(', ')+'. Já saíram ou não foram lançadas.':'';R.msgKind='warn';
+  renderReg();
+}
+function syncTab(){const a=$('#tabReg');if(a)a.hidden=!R.user}
+const regEl=$('#v-registrar');
+regEl.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.rt){lerForm();R.tab=b.dataset.rt;R.step='form';R.done='';R.msg='';renderReg();return}
+  if(b.dataset.pz!=null){const e2=$('#nPra');e2.value=addDays(today(),+b.dataset.pz);R.rid=null;lerForm();return}
+  const acoes={eEntrar:entrar,eSair:()=>sair(''),eOutra:()=>{R.done='';R.msg='';renderReg()},sSel:selecionarColados,sRev:revisarSaida,
+    sVoltar:()=>{R.step='form';R.msg='';R.rid=null;renderReg()},sOk:enviarSaida,nOk:enviarNota};
+  if(acoes[b.id])acoes[b.id]();
+});
+regEl.addEventListener('input',e=>{
+  R.rid=null;
+  if(e.target.id==='sQ'){R.s.q=e.target.value;updateRegList()}
+  if(e.target.id==='nCid'){R.n.cidade=e.target.value;updateHint()}
+});
+regEl.addEventListener('change',e=>{
+  if(e.target.dataset&&e.target.dataset.l){if(e.target.checked)R.sel[e.target.dataset.l]=1;else delete R.sel[e.target.dataset.l];R.rid=null;updateRegList()}
+});
+regEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='ePin'||e.target.id==='eNome'))entrar()});
+
+function refreshReg(){if(R.user&&!R.done&&R.tab==='saida'&&R.step==='form'&&$('#sList'))updateRegList();else if(R.user&&R.tab==='nota')updateHint()}
+
 /* ---------- eventos e rotas ---------- */
 $('#v-mapa').addEventListener('input',e=>{if(e.target.id==='gQ'){M.q=e.target.value;updateMapa()}});
 $('#v-mapa').addEventListener('click',e=>{
@@ -650,15 +894,15 @@ $('#v-saidas').addEventListener('click',e=>{if(e.target.id==='sHoje'){M.dia=toda
 $('#v-lista').addEventListener('input',e=>{if(e.target.id==='lQ'){M.q=e.target.value;updateLista()}});
 $('#v-lista').addEventListener('change',e=>{if(e.target.id==='lSit'){M.sit=e.target.value;updateLista()}});
 function route(){
-  const h=(location.hash||'#mapa').slice(1),v=h==='lista'||h==='saidas'||h==='indicadores'?h:'mapa';
+  const h=(location.hash||'#mapa').slice(1),v=h==='lista'||h==='saidas'||h==='indicadores'||h==='registrar'?h:'mapa';
   if(!$('#gate').hidden)return;
   if(M.open&&v!=='mapa')closeModal();
-  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';$('#v-saidas').hidden=v!=='saidas';$('#v-indicadores').hidden=v!=='indicadores';
+  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';$('#v-saidas').hidden=v!=='saidas';$('#v-indicadores').hidden=v!=='indicadores';$('#v-registrar').hidden=v!=='registrar';
   $$('.tabs a').forEach(a=>{if(a.dataset.tab===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   if(v==='lista'){const q=$('#lQ');if(q&&q.value!==M.q)q.value=M.q;updateLista()}else{const q=$('#gQ');if(q&&q.value!==M.q)q.value=M.q}
 }
 window.addEventListener('hashchange',route);
-buildMapa();buildLista();buildSaidas();buildInd();
+buildMapa();buildLista();buildSaidas();buildInd();renderReg();syncTab();
 renderStatus();
 load();
 if(API){
