@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex,nofollow">
 <title>Mapa do Galpão</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5c6b'/%3E%3Cg fill='none' stroke='white' stroke-width='2'%3E%3Crect x='6' y='7' width='8' height='8'/%3E%3Crect x='18' y='7' width='8' height='8'/%3E%3Crect x='6' y='18' width='8' height='8'/%3E%3Crect x='18' y='18' width='8' height='8'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b5c6b">
 <link rel="stylesheet" href="fontes.css">
 <style>
 :root{color-scheme:light}
@@ -194,6 +197,11 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
 .modal-x:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (max-width:600px){.modal{padding:10px}.modal-box{max-height:90vh;padding:14px}}
 
+.bar{display:grid;grid-template-columns:minmax(70px,120px) 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.bar .bt{display:block;height:14px;background:var(--bg);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.bar .bt i{display:block;height:100%;background:var(--accent)}
+.bar .bl{overflow-wrap:anywhere}
+
 </style>
 </head>
 <body>
@@ -209,12 +217,14 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
     <a href="#mapa" data-tab="mapa">Mapa</a>
     <a href="#saidas" data-tab="saidas">Saídas</a>
     <a href="#lista" data-tab="lista">Lista</a>
+    <a href="#indicadores" data-tab="indicadores">Indicadores</a>
   </nav>
   <main>
     <section id="gate" hidden></section>
     <div id="stat" class="notice warn" hidden style="margin-bottom:12px"></div>
     <section id="v-mapa" aria-label="Mapa do galpão"></section>
     <section id="v-saidas" aria-label="Saídas e romaneios" hidden></section>
+    <section id="v-indicadores" aria-label="Indicadores" hidden></section>
     <section id="v-lista" aria-label="Lista de notas" hidden></section>
   </main>
 </div>
@@ -296,6 +306,7 @@ function diasNo(c){
 function matchC(c){
   if(M.f==='atrasadas'&&urg(c)!=='atrasada')return false;
   if(M.f==='vencem'&&['hoje','amanha'].indexOf(urg(c))<0)return false;
+  if(M.f==='paradas'&&!(c.status==='galpao'&&c.chegada&&dayDiff(c.chegada.slice(0,10),today())>=3))return false;
   const s=M.q.trim().toLowerCase();
   if(!s)return true;
   return matchText(c,s);
@@ -360,7 +371,7 @@ function buildMapa(){
 function updateMapa(){
   const A=ativas();
   const chip=(l,f)=>'<button class="btn sm'+(M.f===f?' on':'')+'" data-f="'+f+'" aria-pressed="'+(M.f===f)+'">'+l+'</button>';
-  $('#gChips').innerHTML=chip('Todas','todas')+chip('Atrasadas','atrasadas')+chip('Vencem hoje ou amanhã','vencem');
+  $('#gChips').innerHTML=chip('Todas','todas')+chip('Atrasadas','atrasadas')+chip('Vencem hoje ou amanhã','vencem')+chip('Paradas há 3 dias ou mais','paradas');
   const hits=D.cargas.filter(matchC).sort((a,b)=>(a.status===b.status?0:a.status==='galpao'?-1:1));
   const resRow=c=>'<div class="res"><span><b class="mono">'+esc(c.nota)+'</b> · '+esc(c.cliente||'sem cliente')+'<br><small>'+esc(c.cidade)+'/'+esc(c.uf)+' · '+nf(c.caixas)+' cx · '+kgf(c.kg)+' kg · '+(c.status==='entregue'?'entregue em '+dbr(c.entregueEm):c.status==='emrota'?'saiu '+dtbr(c.saiu)+' · placa '+esc(c.placa||'—'):'prazo '+dbr(c.prazo))+'</small></span>'+(c.status==='entregue'?'<span class="pill ok">entregue</span>':c.status==='emrota'?'<span class="pill mute">em rota</span>':'<button class="btn sm" data-sel="'+c.baia+'">'+baiaNome(c.baia)+'</button>')+'</div>';
   $('#gRes').innerHTML=isFilter()?(hits.length?'<p class="small muted" style="margin-bottom:4px">'+hits.length+(hits.length>1?' notas encontradas':' nota encontrada')+'</p>'+hits.slice(0,12).map(resRow).join('')+(hits.length>12?'<p class="small muted" style="margin-top:6px">Mostrando 12. Refine a busca.</p>':''):'<p class="muted">Nenhuma nota encontrada.</p>'):'<p class="small muted">Digite a nota, o cliente ou a cidade. As baias com a carga acendem no mapa.</p>';
@@ -447,6 +458,40 @@ function updateSaidas(){
   $('#sBody').innerHTML=h;
 }
 
+/* ---------- indicadores ---------- */
+const P=s=>Date.parse(s.length>10?s:s+'T00:00');
+const parado=c=>c.status==='galpao'&&c.chegada?dayDiff(c.chegada.slice(0,10),today()):-1;
+const fmt1=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+function bars(list,unit){
+  const mx=list.reduce((m,x)=>Math.max(m,x[1]),0)||1;
+  return list.length?list.map(x=>'<div class="bar"><span class="bl">'+esc(x[0])+'</span><span class="bt"><i style="width:'+(x[1]?Math.max(3,Math.round(x[1]/mx*100)):0)+'%"></i></span><b class="mono">'+x[1]+(unit||'')+'</b></div>').join(''):'<p class="muted">Sem dados ainda.</p>';
+}
+function buildInd(){
+  $('#v-indicadores').innerHTML='<div class="cols"><div class="stack"><div class="panel"><h3>Agora no galpão</h3><div id="iAgora"></div></div><div class="panel"><h3>Últimos 30 dias</h3><div id="iMes"></div></div></div>'
+  +'<div class="stack"><div class="panel"><h3>Ocorrências por tipo (30 dias)</h3><div id="iTipo"></div></div><div class="panel"><h3>Saídas por dia (14 dias)</h3><div id="iDia"></div></div></div></div>'
+  +'<div class="panel" style="margin-top:12px"><h3>Por caminhão (30 dias)</h3><div id="iPlaca"></div><p class="small muted" style="margin-top:8px">Servem para achar a causa dos problemas e melhorar o processo, não para apontar culpados. Os números usam as notas que estão na planilha (as arquivadas não entram).</p></div>';
+}
+function updateInd(){
+  const t=today(),ini=addDays(t,-30),A=ativas();
+  const pa=A.filter(c=>parado(c)>=3),velha=A.reduce((m,c)=>Math.max(m,parado(c)),0);
+  const kv=l=>'<dl class="kv">'+l.map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('')+'</dl>';
+  $('#iAgora').innerHTML=kv([['Notas no galpão',A.length],['Paradas há 3 dias ou mais',pa.length],['Atrasadas',A.filter(c=>urg(c)==='atrasada').length],['Nota mais antiga',A.length&&velha>=0?(velha===0?'chegou hoje':velha+(velha>1?' dias':' dia')):'—']]);
+  const sa=D.cargas.filter(c=>c.saiu&&c.saiu.slice(0,10)>=ini&&c.chegada);
+  const med=sa.length?sa.reduce((a,c)=>a+(P(c.saiu)-P(c.chegada))/864e5,0)/sa.length:null;
+  const en=D.cargas.filter(c=>c.entregueEm&&c.entregueEm.slice(0,10)>=ini&&c.prazo);
+  const ok=en.filter(c=>c.entregueEm.slice(0,10)<=c.prazo).length;
+  const G=grupos().filter(x=>x.saiu&&x.saiu.slice(0,10)>=ini),O=D.ocorrencias.filter(o=>o.data>=ini);
+  const entTot=D.cargas.filter(c=>c.entregueEm&&c.entregueEm.slice(0,10)>=ini).length;
+  $('#iMes').innerHTML=kv([['Tempo médio no galpão (chegada até a saída)',med==null?'—':fmt1(med)+' dias'],['Entregas no prazo',en.length?ok+' de '+en.length+' ('+Math.round(ok/en.length*100)+'%)':'—'],['Saídas (romaneios)',G.length],['Notas entregues',entTot],['Ocorrências',O.length+(entTot?' ('+fmt1(O.length/entTot*100)+' por 100 entregas)':'')]]);
+  const tp={};O.forEach(o=>{tp[o.tipo]=(tp[o.tipo]||0)+1});
+  $('#iTipo').innerHTML=bars(Object.keys(tp).map(k=>[k,tp[k]]).sort((a,b)=>b[1]-a[1]));
+  const dias=[];for(let i=13;i>=0;i--){const d=addDays(t,-i);dias.push([d.slice(8,10)+'/'+d.slice(5,7),grupos().filter(x=>x.saiu&&x.saiu.slice(0,10)===d).length])}
+  $('#iDia').innerHTML=dias.some(x=>x[1])?bars(dias):'<p class="muted">Sem saídas nos últimos 14 dias.</p>';
+  const pl={};G.forEach(x=>{const k=x.placa||'sem placa';const r=pl[k]=pl[k]||{s:0,n:0,kg:0,o:0};r.s++;r.n+=x.n;r.kg+=x.kg;r.o+=x.occ.filter(o=>o.data>=ini).length});
+  const L=Object.keys(pl).sort();
+  $('#iPlaca').innerHTML=L.length?'<div class="scroll"><table class="t"><thead><tr><th>Placa</th><th class="n">Saídas</th><th class="n">Notas</th><th class="n">Peso (kg)</th><th class="n">Ocorrências</th></tr></thead><tbody>'+L.map(k=>'<tr><td class="mono"><b>'+esc(k)+'</b></td><td class="n mono">'+pl[k].s+'</td><td class="n mono">'+pl[k].n+'</td><td class="n mono">'+nf(pl[k].kg)+'</td><td class="n mono">'+pl[k].o+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Nenhuma saída nos últimos 30 dias.</p>';
+}
+
 /* ---------- cabeçalho / avisos ---------- */
 function renderStatus(){
   const st=$('#stamp');
@@ -458,7 +503,7 @@ function renderStatus(){
   if(D.avisos.length){msgs.push('A planilha tem '+D.avisos.length+' linha(s) com problema que não aparecem no mapa:<br>'+D.avisos.slice(0,6).map(esc).join('<br>')+(D.avisos.length>6?'<br>… e mais '+(D.avisos.length-6):''))}
   const el=$('#stat');el.innerHTML=msgs.join('<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">');el.hidden=!msgs.length;
 }
-function renderAll(){renderStatus();updateMapa();updateLista();updateSaidas()}
+function renderAll(){renderStatus();updateMapa();updateLista();updateSaidas();updateInd()}
 
 /* ---------- PIN ---------- */
 const PK='galpao.pin';
@@ -466,7 +511,7 @@ const getPin=()=>{try{return localStorage.getItem(PK)||''}catch(e){return ''}};
 const setPin=v=>{try{v?localStorage.setItem(PK,v):localStorage.removeItem(PK)}catch(e){}};
 function gate(msg){
   M.open=false;$('#modal').hidden=true;document.body.style.overflow='';
-  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('.tabs').style.display='none';
+  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('#v-indicadores').hidden=true;$('.tabs').style.display='none';
   $('#gate').innerHTML='<div class="panel"><h3>Entrar</h3><p class="small muted" style="margin-bottom:10px">Digite o PIN do galpão.</p><label class="f">PIN<input type="password" id="pin" inputmode="numeric" autocomplete="off"></label>'+(msg?'<div class="notice bad" style="margin-top:10px">'+esc(msg)+'</div>':'')+'<p style="margin-top:12px"><button class="btn primary big" id="pinOk" type="button">Entrar</button></p></div>';
   $('#pin').focus();
 }
@@ -507,7 +552,7 @@ async function load(manual){
     if(manual===true)toast('Atualizado.');
   }catch(e){
     offline=true;
-    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.<br><small>'+esc(motivo(e&&e.message))+'</small></div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true}
+    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.<br><small>'+esc(motivo(e&&e.message))+'</small></div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('#v-indicadores').hidden=true}
     else renderStatus();
   }finally{busy=false}
 }
@@ -578,15 +623,15 @@ $('#v-saidas').addEventListener('click',e=>{if(e.target.id==='sHoje'){M.dia=toda
 $('#v-lista').addEventListener('input',e=>{if(e.target.id==='lQ'){M.q=e.target.value;updateLista()}});
 $('#v-lista').addEventListener('change',e=>{if(e.target.id==='lSit'){M.sit=e.target.value;updateLista()}});
 function route(){
-  const h=(location.hash||'#mapa').slice(1),v=h==='lista'||h==='saidas'?h:'mapa';
+  const h=(location.hash||'#mapa').slice(1),v=h==='lista'||h==='saidas'||h==='indicadores'?h:'mapa';
   if(!$('#gate').hidden)return;
   if(M.open&&v!=='mapa')closeModal();
-  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';$('#v-saidas').hidden=v!=='saidas';
+  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';$('#v-saidas').hidden=v!=='saidas';$('#v-indicadores').hidden=v!=='indicadores';
   $$('.tabs a').forEach(a=>{if(a.dataset.tab===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   if(v==='lista'){const q=$('#lQ');if(q&&q.value!==M.q)q.value=M.q;updateLista()}else{const q=$('#gQ');if(q&&q.value!==M.q)q.value=M.q}
 }
 window.addEventListener('hashchange',route);
-buildMapa();buildLista();buildSaidas();
+buildMapa();buildLista();buildSaidas();buildInd();
 renderStatus();
 load();
 if(API){
