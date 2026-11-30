@@ -202,6 +202,14 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
 .bar .bt i{display:block;height:100%;background:var(--accent)}
 .bar .bl{overflow-wrap:anywhere}
 
+.ruas.solo .rua{flex:1 1 100%;max-width:820px;margin:0 auto}
+.rsum{display:block;text-align:center;font:500 11px var(--mono);color:var(--muted);margin:-2px 0 8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:5px;vertical-align:middle}
+.d-bad{background:var(--bad)}.d-warn{background:var(--warn)}
+.rn{font:500 11px var(--mono);color:var(--muted);margin-left:3px}
+.btn.rhit{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.btn.rdim{opacity:.45}
+
 </style>
 </head>
 <body>
@@ -257,7 +265,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeou
 
 /* ---------- dados ---------- */
 let D={baias:[],layout:{rows:[],cols:0},cargas:[],ocorrencias:[],avisos:[],atualizado:null};
-const M={q:'',f:'todas',sel:null,sit:'galpao',dia:''};
+const M={q:'',f:'todas',sel:null,sit:'galpao',dia:'',rua:''};
 let offline=false,busy=false,loaded=false;
 
 function ingest(j){
@@ -329,12 +337,28 @@ function cellHTML(b){
   const st=s.w===3?', com carga atrasada':s.w===2?', com carga vencendo':'';
   return '<button class="'+cls.join(' ')+'" data-baia="'+b+'" aria-label="'+(b===REC?'Sem baia':'Baia '+b)+': '+s.l.length+' notas'+st+'"><span class="n">'+(b===REC?'Sem baia definida':b)+'</span>'+info+'</button>';
 }
+function ruaStats(r){
+  const ids=D.baias.filter(b=>b.split('-')[0]===r),l=ativas().filter(c=>ids.indexOf(c.baia)>=0);
+  let w=0;l.forEach(c=>{const u=urg(c);w=Math.max(w,u==='atrasada'?3:(u==='hoje'||u==='amanha')?2:u==='ok'?1:0)});
+  return {n:l.length,cx:l.reduce((a,c)=>a+c.caixas,0),kg:l.reduce((a,c)=>a+c.kg,0),w:w,hit:isFilter()?l.filter(matchC).length:0};
+}
+function ruasChips(){
+  const A=ativas(),tot=A.length;
+  const hitsAll=isFilter()?A.filter(matchC).length:0;
+  let h='<button class="btn sm'+(M.rua===''?' on':'')+(isFilter()&&hitsAll?' rhit':'')+'" data-rua="" aria-pressed="'+(M.rua==='')+'">Todas as ruas <span class="rn">'+tot+'</span></button>';
+  D.layout.rows.forEach(r=>{
+    const s=ruaStats(r);
+    h+='<button class="btn sm'+(M.rua===r?' on':'')+(isFilter()?(s.hit?' rhit':' rdim'):'')+'" data-rua="'+esc(r)+'" aria-pressed="'+(M.rua===r)+'" aria-label="Rua '+esc(r)+': '+s.n+' notas'+(s.hit?', '+s.hit+' na busca':'')+'">Rua '+esc(r)+(s.n?' <span class="rn">'+s.n+'</span>':'')+(s.w>=2?'<i class="dot '+(s.w===3?'d-bad':'d-warn')+'"></i>':'')+'</button>';
+  });
+  return h;
+}
 function mapHTML(){
   // Cada rua (letra da baia) é um corredor no meio: ímpares de um lado, pares do outro.
   const num=b=>parseInt(b.split('-')[1],10);
-  let h='<div class="gm-wrap">'+cellHTML(REC)+'<div class="ruas">';
-  D.layout.rows.forEach(r=>{
+  let h='<div class="gm-wrap">'+cellHTML(REC)+'<div class="ruas'+(M.rua?' solo':'')+'">';
+  D.layout.rows.filter(r=>!M.rua||r===M.rua).forEach(r=>{
     const ids=D.baias.filter(b=>b.split('-')[0]===r).sort((x,y)=>num(x)-num(y));
+    const rs=ruaStats(r);
     const odd=ids.filter(b=>num(b)%2===1||isNaN(num(b))),even=ids.filter(b=>num(b)%2===0);
     const N=Math.max(odd.length,even.length,1);
     let g='<div class="lados" style="grid-template-rows:auto repeat('+N+',auto)"><small>Ímpares</small><span></span><small>Pares</small>'
@@ -343,7 +367,7 @@ function mapHTML(){
       if(odd[i])g+='<div style="grid-column:1;grid-row:'+(i+2)+'">'+cellHTML(odd[i])+'</div>';
       if(even[i])g+='<div style="grid-column:3;grid-row:'+(i+2)+'">'+cellHTML(even[i])+'</div>';
     }
-    h+='<section class="rua" aria-label="Rua '+esc(r)+'"><h4>Rua '+esc(r)+'</h4>'+g+'</div></section>';
+    h+='<section class="rua" aria-label="Rua '+esc(r)+'"><h4>Rua '+esc(r)+'</h4><span class="rsum">'+(rs.n?rs.n+(rs.n>1?' notas':' nota')+' · '+nf(rs.cx)+' cx · '+nf(rs.kg)+' kg':'sem notas')+'</span>'+g+'</div></section>';
   });
   return h+'</div></div>';
 }
@@ -366,7 +390,7 @@ function buildMapa(){
   +'<div class="panel"><h3>Resumo</h3><div id="gSum"></div></div>'
   +'<div class="panel"><h3>Saídas de hoje</h3><div id="gSaidas"></div></div>'
   +'<div class="panel"><h3>Cores das baias</h3><div class="legend2"><span><i class="gsw" style="background:var(--accent)"></i>Em dia</span><span><i class="gsw" style="background:var(--warn)"></i>Vence hoje ou amanhã</span><span><i class="gsw" style="background:var(--bad)"></i>Tem carga atrasada</span><span><i class="gsw" style="background:var(--muted)"></i>Sem prazo informado</span></div><p class="small muted" style="margin-top:8px">A cor segue a nota mais urgente da baia.</p></div>'
-  +'</div><div class="stack"><div class="panel"><h3>Mapa do galpão</h3><div class="scroll" id="gMap"></div><p class="small muted" style="margin-top:6px">Toque numa baia para ver as notas dela.</p></div></div></div>';
+  +'</div><div class="stack"><div class="panel"><h3>Mapa do galpão</h3><div class="chips" id="gRuas" style="margin-bottom:10px"></div><div class="scroll" id="gMap"></div><p class="small muted" style="margin-top:6px">Toque numa baia para ver as notas dela.</p></div></div></div>';
 }
 function updateMapa(){
   const A=ativas();
@@ -381,6 +405,8 @@ function updateMapa(){
   $('#gSaidas').innerHTML=saidasMini();
   const ids=D.baias;
   if(!M.sel||(M.sel!==REC&&ids.indexOf(M.sel)<0)){const f=ids.find(b=>baiaStats(b).l.length);M.sel=f||REC}
+  if(M.rua&&D.layout.rows.indexOf(M.rua)<0)M.rua='';
+  $('#gRuas').innerHTML=ruasChips();
   $('#gMap').innerHTML=mapHTML();
   const s=baiaStats(M.sel);
   const sorted=s.l.slice().sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999'));
@@ -614,7 +640,8 @@ document.addEventListener('keydown',e=>{
 /* ---------- eventos e rotas ---------- */
 $('#v-mapa').addEventListener('input',e=>{if(e.target.id==='gQ'){M.q=e.target.value;updateMapa()}});
 $('#v-mapa').addEventListener('click',e=>{
-  const b=e.target.closest('[data-baia],[data-sel],[data-f]');if(!b)return;
+  const b=e.target.closest('[data-baia],[data-sel],[data-f],[data-rua]');if(!b)return;
+  if('rua' in b.dataset){M.rua=b.dataset.rua;updateMapa();return}
   if(b.dataset.baia||b.dataset.sel){M.sel=b.dataset.baia||b.dataset.sel;openModal();return}
   if(b.dataset.f){M.f=b.dataset.f;updateMapa()}
 });
