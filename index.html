@@ -186,6 +186,14 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
 .rua .lados>small{text-align:center;font-size:11px;color:var(--muted)}
 .rua .via{display:flex;align-items:center;justify-content:center;border-left:2px dashed var(--grid);border-right:2px dashed var(--grid);color:var(--muted);font:600 11px var(--mono);letter-spacing:.25em;writing-mode:vertical-rl;transform:rotate(180deg)}
 
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,18,22,.55)}
+.modal[hidden]{display:none}
+.modal-box{position:relative;width:100%;max-width:940px;max-height:86vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:18px 18px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.modal-x{position:sticky;top:0;float:right;margin:-6px -6px 0 8px;width:40px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:400 26px/1 var(--body);cursor:pointer;z-index:1}
+.modal-x:hover{background:var(--bg)}
+.modal-x:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (max-width:600px){.modal{padding:10px}.modal-box{max-height:90vh;padding:14px}}
+
 </style>
 </head>
 <body>
@@ -209,6 +217,12 @@ textarea{resize:vertical;min-height:64px;font-family:var(--body)}
     <section id="v-saidas" aria-label="Saídas e romaneios" hidden></section>
     <section id="v-lista" aria-label="Lista de notas" hidden></section>
   </main>
+</div>
+<div id="modal" class="modal" hidden>
+  <div id="mBox" class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">
+    <button type="button" id="mX" class="modal-x" aria-label="Fechar">&times;</button>
+    <div id="gDetail"></div>
+  </div>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="config.js"></script>
@@ -341,7 +355,7 @@ function buildMapa(){
   +'<div class="panel"><h3>Resumo</h3><div id="gSum"></div></div>'
   +'<div class="panel"><h3>Saídas de hoje</h3><div id="gSaidas"></div></div>'
   +'<div class="panel"><h3>Cores das baias</h3><div class="legend2"><span><i class="gsw" style="background:var(--accent)"></i>Em dia</span><span><i class="gsw" style="background:var(--warn)"></i>Vence hoje ou amanhã</span><span><i class="gsw" style="background:var(--bad)"></i>Tem carga atrasada</span><span><i class="gsw" style="background:var(--muted)"></i>Sem prazo informado</span></div><p class="small muted" style="margin-top:8px">A cor segue a nota mais urgente da baia.</p></div>'
-  +'</div><div class="stack"><div class="panel"><h3>Mapa do galpão</h3><div class="scroll" id="gMap"></div><p class="small muted" style="margin-top:6px">Toque numa baia para ver as notas dela.</p></div><div class="panel" id="gDetail"></div></div></div>';
+  +'</div><div class="stack"><div class="panel"><h3>Mapa do galpão</h3><div class="scroll" id="gMap"></div><p class="small muted" style="margin-top:6px">Toque numa baia para ver as notas dela.</p></div></div></div>';
 }
 function updateMapa(){
   const A=ativas();
@@ -360,7 +374,7 @@ function updateMapa(){
   const s=baiaStats(M.sel);
   const sorted=s.l.slice().sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999'));
   const body=s.l.length?'<div class="scroll"><table class="t"><thead><tr>'+HEAD+'</tr></thead><tbody>'+sorted.map(c=>rowHTML(c,false)).join('')+'</tbody></table></div>':'<p class="muted">'+(M.sel===REC?'Nenhuma nota sem baia.':'Baia vazia.')+'</p>';
-  $('#gDetail').innerHTML='<h3>'+(M.sel===REC?'Notas sem baia definida':'Baia '+esc(M.sel))+'</h3><div class="kvline">'+nf(s.caixas)+' caixas · '+kgf(s.kg)+' kg · '+s.l.length+(s.l.length===1?' nota':' notas')+'</div>'+body;
+  $('#gDetail').innerHTML='<h3 id="mTitle">'+(M.sel===REC?'Notas sem baia definida':'Baia '+esc(M.sel))+'</h3><div class="kvline">'+nf(s.caixas)+' caixas · '+kgf(s.kg)+' kg · '+s.l.length+(s.l.length===1?' nota':' notas')+'</div>'+body;
   $('#gEmpty').hidden=A.length>0;
 }
 
@@ -451,6 +465,7 @@ const PK='galpao.pin';
 const getPin=()=>{try{return localStorage.getItem(PK)||''}catch(e){return ''}};
 const setPin=v=>{try{v?localStorage.setItem(PK,v):localStorage.removeItem(PK)}catch(e){}};
 function gate(msg){
+  M.open=false;$('#modal').hidden=true;document.body.style.overflow='';
   $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('#v-saidas').hidden=true;$('.tabs').style.display='none';
   $('#gate').innerHTML='<div class="panel"><h3>Entrar</h3><p class="small muted" style="margin-bottom:10px">Digite o PIN do galpão.</p><label class="f">PIN<input type="password" id="pin" inputmode="numeric" autocomplete="off"></label>'+(msg?'<div class="notice bad" style="margin-top:10px">'+esc(msg)+'</div>':'')+'<p style="margin-top:12px"><button class="btn primary big" id="pinOk" type="button">Entrar</button></p></div>';
   $('#pin').focus();
@@ -526,11 +541,36 @@ function demo(){
     ocorrencias:[{data:a(0),nota:'48102',tipo:'Avaria',desc:'2 caixas amassadas na descarga',romaneio:'R-3001',placa:'ABC1D23'},{data:a(-1),nota:'48099',tipo:'Falta de material',desc:'Veio 1 caixa a menos que o conferido',romaneio:'R-2999',placa:'ABC1D23'}]};
 }
 
+/* ---------- janela da baia ---------- */
+function openModal(){
+  M.open=true;updateMapa();
+  $('#modal').hidden=false;document.body.style.overflow='hidden';
+  $('#mBox').scrollTop=0;$('#mX').focus();
+}
+function closeModal(){
+  if(!M.open)return;
+  M.open=false;$('#modal').hidden=true;document.body.style.overflow='';
+  updateMapa();
+  const c=document.querySelector('#gMap [data-baia="'+M.sel+'"]');if(c&&!$('#v-mapa').hidden)c.focus();
+}
+$('#mX').addEventListener('click',closeModal);
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+document.addEventListener('keydown',e=>{
+  if(!M.open)return;
+  if(e.key==='Escape'){closeModal();return}
+  if(e.key==='Tab'){
+    const f=Array.from($('#mBox').querySelectorAll('button,[href],summary,input,select')).filter(x=>!x.disabled);
+    if(!f.length)return;
+    const i=f.indexOf(document.activeElement),n=e.shiftKey?(i<=0?f.length-1:i-1):(i===f.length-1?0:i+1);
+    e.preventDefault();f[n].focus();
+  }
+});
+
 /* ---------- eventos e rotas ---------- */
 $('#v-mapa').addEventListener('input',e=>{if(e.target.id==='gQ'){M.q=e.target.value;updateMapa()}});
 $('#v-mapa').addEventListener('click',e=>{
   const b=e.target.closest('[data-baia],[data-sel],[data-f]');if(!b)return;
-  if(b.dataset.baia||b.dataset.sel){M.sel=b.dataset.baia||b.dataset.sel;updateMapa();const d=$('#gDetail');if(d&&b.dataset.sel&&d.scrollIntoView)d.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  if(b.dataset.baia||b.dataset.sel){M.sel=b.dataset.baia||b.dataset.sel;openModal();return}
   if(b.dataset.f){M.f=b.dataset.f;updateMapa()}
 });
 $('#v-saidas').addEventListener('change',e=>{if(e.target.id==='sDia'&&e.target.value){M.dia=e.target.value;updateSaidas()}});
@@ -540,6 +580,7 @@ $('#v-lista').addEventListener('change',e=>{if(e.target.id==='lSit'){M.sit=e.tar
 function route(){
   const h=(location.hash||'#mapa').slice(1),v=h==='lista'||h==='saidas'?h:'mapa';
   if(!$('#gate').hidden)return;
+  if(M.open&&v!=='mapa')closeModal();
   $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';$('#v-saidas').hidden=v!=='saidas';
   $$('.tabs a').forEach(a=>{if(a.dataset.tab===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   if(v==='lista'){const q=$('#lQ');if(q&&q.value!==M.q)q.value=M.q;updateLista()}else{const q=$('#gQ');if(q&&q.value!==M.q)q.value=M.q}
