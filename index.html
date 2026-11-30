@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>Mapa do Galpão</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5c6b'/%3E%3Cg fill='none' stroke='white' stroke-width='2'%3E%3Crect x='6' y='7' width='8' height='8'/%3E%3Crect x='18' y='7' width='8' height='8'/%3E%3Crect x='6' y='18' width='8' height='8'/%3E%3Crect x='18' y='18' width='8' height='8'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="fontes.css">
+<style>
+:root{color-scheme:light}
+html{-webkit-text-size-adjust:100%}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+:root{
+  /* Layout: ferramenta com abas. Controles à esquerda, mapa e resultado à direita; empilha em uma coluna no celular. */
+  --bg:#eceff2; --surface:#ffffff; --ink:#14202b; --muted:#586674; --line:#d2d9df;
+  --accent:#0b5c6b; --on-accent:#ffffff; --accent-soft:#d8ecef; --accent2:#7b4b94;
+  --ok:#1c7a4a; --ok-bg:#dcf0e5; --warn:#8f5500; --warn-bg:#f8e8c8; --bad:#b3261e; --bad-bg:#f8dcd9;
+  --land:#e1e8e2; --sea:#cbdde8; --grid:#c3ccd3; --g-rj:#b03a78;
+  --display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f171d; --surface:#17222a; --ink:#e6edf1; --muted:#98a6b1; --line:#2a3944;
+    --accent:#4fb3c4; --on-accent:#08242a; --accent-soft:#16363d; --accent2:#c39be0;
+    --ok:#4cc38a; --ok-bg:#16352a; --warn:#e0a43a; --warn-bg:#3a2d12; --bad:#ff8a80; --bad-bg:#40201e;
+    --land:#1b2a26; --sea:#12232e; --grid:#2b3b45; --g-rj:#e58ab8; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f171d; --surface:#17222a; --ink:#e6edf1; --muted:#98a6b1; --line:#2a3944;
+  --accent:#4fb3c4; --on-accent:#08242a; --accent-soft:#16363d; --accent2:#c39be0;
+  --ok:#4cc38a; --ok-bg:#16352a; --warn:#e0a43a; --warn-bg:#3a2d12; --bad:#ff8a80; --bad-bg:#40201e;
+  --land:#1b2a26; --sea:#12232e; --grid:#2b3b45; --g-rj:#e58ab8; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 56px}
+.wrap{max-width:1200px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+h1{font-size:34px;line-height:1}
+h2{font-size:24px;line-height:1.1}
+h3{font-size:18px;line-height:1.2;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+p{margin:0}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding:24px 0 12px}
+.brand{display:flex;flex-direction:column;gap:4px}
+.brand small{color:var(--muted);font-size:13px}
+.demo{font:500 12px var(--mono);background:var(--warn-bg);color:var(--warn);padding:4px 8px;border-radius:3px}
+.tabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin-bottom:20px;overflow-x:auto}
+.tabs a{color:var(--muted);text-decoration:none;padding:10px 16px;font-weight:600;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs a:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,.card-opt:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.cols{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:880px){.cols{grid-template-columns:minmax(0,1fr)}}
+.cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:880px){.cols.even{grid-template-columns:minmax(0,1fr)}}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.panel>h3{margin-bottom:10px}
+.lead{font-size:16px;line-height:1.45}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
+input[type=text],input[type=time],input[type=number],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 9px;min-width:0;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.row>*{flex:1 1 120px;min-width:0}
+.btn{font:600 13px var(--body);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.primary:hover{color:var(--on-accent);filter:brightness(1.08)}
+.btn.sm{padding:3px 8px;font-size:12px}
+.btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card-opt{position:relative;border:1px solid var(--line);border-radius:4px;padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:2px;background:var(--surface)}
+.card-opt input{position:absolute;opacity:0;pointer-events:none}
+.card-opt b{font-family:var(--display);font-size:18px;letter-spacing:.02em}
+.card-opt span{font:400 11px var(--mono);color:var(--muted)}
+.card-opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.meter{display:flex;flex-direction:column;gap:4px}
+.meter .l{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.meter .b{height:10px;background:var(--bg);border:1px solid var(--line);border-radius:2px;position:relative;overflow:hidden}
+.meter .b i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.meter.over .b i{background:var(--bad)}
+.pill{display:inline-block;font:500 11px var(--mono);padding:2px 7px;border-radius:3px;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pill.mute{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th{font:600 11px var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.t td.n,table.t th.n{text-align:right}
+table.t tr:last-child td{border-bottom:0}
+.notice{border-left:3px solid var(--accent);background:var(--accent-soft);padding:8px 12px;font-size:13px;border-radius:0 4px 4px 0}
+.notice.bad{border-color:var(--bad);background:var(--bad-bg)}
+.notice.warn{border-color:var(--warn);background:var(--warn-bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+svg.map,svg.chart{width:100%;height:auto;display:block}
+svg text{font-family:var(--body);fill:var(--muted)}
+.alts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.alts .card-opt b{font-size:16px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12px;margin-top:4px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-family:var(--mono);text-align:right}
+.ck{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
+.ck:last-child{border-bottom:0}
+.ck input{margin-top:3px}
+.ck .g{flex:1;min-width:0}
+.ck .g small{display:block;color:var(--muted);font-size:11px;font-family:var(--mono)}
+.doc{background:#fff;color:#111;border:1px solid var(--line);border-radius:3px;padding:14px;font:12px/1.5 var(--mono);display:flex;flex-direction:column;gap:8px}
+.doc *{color:#111}
+.doc .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #999;padding-bottom:6px}
+.doc .blk b{display:block;font-size:10px;letter-spacing:.08em;color:#555}
+.doc mark{background:#ffe27a;padding:0 2px}
+.doc .addr{outline:2px dashed #0b5c6b;outline-offset:3px;padding:2px}
+.doc img{max-width:100%;display:block}
+.conf{font:500 10px var(--mono);padding:1px 6px;border-radius:3px}
+.conf.hi{background:var(--ok-bg);color:var(--ok)} .conf.lo{background:var(--warn-bg);color:var(--warn)}
+.field-lo input{border-color:var(--warn)}
+.choice{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:4px;padding:8px 10px;cursor:pointer}
+.choice.sel{border-color:var(--accent);background:var(--accent-soft)}
+.choice small{display:block;color:var(--muted)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:4px;font-weight:500;z-index:20;max-width:calc(100% - 32px)}
+@media (prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,8px)}}}
+
+.adv summary{cursor:pointer;color:var(--accent);font-size:12px;font-weight:600;width:fit-content}
+.adv summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;opacity:0}
+label.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;position:relative}
+label.btn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+a.btn{text-decoration:none;display:inline-block}
+.btn.big{padding:12px 16px;font-size:15px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.gsw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+.baia{cursor:pointer}
+.baia:focus-visible .bx{stroke:var(--ink);stroke-width:3}
+.res{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.res:last-child{border-bottom:0}
+.res small{color:var(--muted)}
+textarea{resize:vertical;min-height:64px;font-family:var(--body)}
+.gm-wrap{display:flex;flex-direction:column;gap:8px}
+.grow{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:stretch}
+.rl{align-self:center;text-align:center;font:700 18px var(--display);color:var(--muted)}
+.cells{display:grid;gap:8px}
+.bx{text-align:left;display:flex;flex-direction:column;gap:2px;padding:8px 8px 8px 11px;background:var(--surface);color:var(--ink);border:1.5px solid var(--line);border-left-width:6px;border-radius:4px;cursor:pointer;font:inherit;min-height:84px;min-width:0}
+.bx.rec{min-height:58px;background:var(--accent-soft);border-left-color:var(--accent)}
+.bx.empty{border-style:dashed;border-left-width:1.5px;color:var(--muted)}
+.bx.s-ok{border-left-color:var(--accent)}
+.bx.s-hoje{border-left-color:var(--warn)}
+.bx.s-atrasada{border-left-color:var(--bad)}
+.bx.s-sem{border-left-color:var(--muted)}
+.bx.sel{outline:3px solid var(--ink);outline-offset:0}
+.bx.hit{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.bx.dim{opacity:.35}
+.bx:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bx .n{font:700 14px var(--body)}
+.bx .c{font-size:11px;color:var(--muted)}
+.bx .v{font:500 11px var(--mono)}
+.aisle{text-align:center;font-size:11px;color:var(--muted);border-top:1px dashed var(--grid);padding-top:4px;margin:2px 0}
+.acts{display:flex;flex-wrap:wrap;gap:4px;min-width:210px}
+.acts select{width:auto;padding:3px 6px;font-size:12px}
+.panel.sub{margin-top:12px;background:var(--bg)}
+.kvline{font:500 13px var(--mono);color:var(--muted);margin:2px 0 10px}
+.legend2{display:flex;flex-direction:column;gap:4px;font-size:12px}
+#cam{width:100%;max-height:55vh;background:#000;border-radius:4px;display:block}
+.top .demo{background:var(--warn-bg);color:var(--warn)}
+.top .stamp{background:var(--accent-soft);color:var(--accent)}
+.top .stamp.off{background:var(--warn-bg);color:var(--warn)}
+#gate{max-width:380px;margin:24px auto}
+.t td small{color:var(--muted)}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Mapa do Galpão</h1>
+      <small>Onde está cada nota, quanto pesa e quando precisa sair</small>
+    </div>
+    <span id="stamp" class="demo" role="status"></span>
+  </header>
+  <nav class="tabs" aria-label="Telas">
+    <a href="#mapa" data-tab="mapa">Mapa</a>
+    <a href="#lista" data-tab="lista">Lista</a>
+  </nav>
+  <main>
+    <section id="gate" hidden></section>
+    <div id="stat" class="notice warn" hidden style="margin-bottom:12px"></div>
+    <section id="v-mapa" aria-label="Mapa do galpão"></section>
+    <section id="v-lista" aria-label="Lista de notas" hidden></section>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const API=(window.GALPAO_API||'').trim();
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nf=n=>Math.round(n).toLocaleString('pt-BR');
+const kgf=n=>(+n).toLocaleString('pt-BR',{maximumFractionDigits:1});
+const pad=n=>String(n).padStart(2,'0');
+const isoDate=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>isoDate(new Date());
+const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return isoDate(d)};
+const dbr=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—';
+const dtbr=s=>!s?'—':(s.length>10&&s.slice(11,16)!=='00:00'?dbr(s)+' '+s.slice(11,16):dbr(s));
+const dayDiff=(a,b)=>Math.round((Date.parse(b+'T12:00:00')-Date.parse(a+'T12:00:00'))/86400000);
+const REC='REC';
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.id);toast.id=setTimeout(()=>{t.hidden=true},3000)}
+
+/* ---------- dados ---------- */
+let D={baias:[],layout:{rows:[],cols:0},cargas:[],avisos:[],atualizado:null};
+const M={q:'',f:'todas',sel:null,sit:'galpao'};
+let offline=false,busy=false,loaded=false;
+
+function ingest(j){
+  const ids=(j.baias||[]).map(String);
+  const rows=Array.from(new Set(ids.map(b=>b.split('-')[0]))).sort();
+  const cols=ids.reduce((m,b)=>Math.max(m,parseInt(b.split('-')[1],10)||0),0);
+  D.baias=ids;D.layout={rows,cols};
+  D.cargas=(j.cargas||[]).map((c,i)=>{
+    const ok=ids.indexOf(c.baia)>=0;
+    return {id:i,nota:String(c.nota),cliente:c.cliente||'',cidade:c.cidade||'',uf:(c.uf||'').toUpperCase(),
+      caixas:+c.caixas||0,kg:+c.kg||0,emissao:c.emissao||'',chegada:c.chegada||'',prazo:c.prazo||'',
+      entregueEm:c.entregue||'',baia:ok?c.baia:REC,baiaTxt:c.baia||'',obs:c.obs||'',
+      status:c.entregue?'entregue':'galpao'};
+  });
+  D.avisos=j.avisos||[];D.atualizado=j.atualizado||null;
+}
+const ativas=()=>D.cargas.filter(c=>c.status==='galpao');
+const baiaNome=b=>b===REC?'Sem baia':b;
+
+/* ---------- urgência ---------- */
+function urg(c){
+  if(c.status!=='galpao')return 'x';
+  if(!c.prazo)return 'sem';
+  const d=dayDiff(today(),c.prazo);
+  return d<0?'atrasada':d===0?'hoje':d===1?'amanha':'ok';
+}
+function pillUrg(c){
+  const u=urg(c);
+  if(u==='atrasada'){const d=-dayDiff(today(),c.prazo);return '<span class="pill bad">atrasada '+d+(d>1?' dias':' dia')+'</span>'}
+  if(u==='hoje')return '<span class="pill warn">vence hoje</span>';
+  if(u==='amanha')return '<span class="pill warn">vence amanhã</span>';
+  if(u==='ok')return '<span class="pill ok">em dia</span>';
+  if(u==='sem')return '<span class="pill mute">sem prazo</span>';
+  return '<span class="pill ok">entregue</span>';
+}
+function diasNo(c){
+  if(!c.chegada)return '';
+  const d=dayDiff(c.chegada.slice(0,10),c.status==='entregue'&&c.entregueEm?c.entregueEm.slice(0,10):today());
+  return (d<=0?'chegou hoje':d+(d>1?' dias':' dia')+' no galpão');
+}
+
+/* ---------- busca ---------- */
+function matchC(c){
+  if(M.f==='atrasadas'&&urg(c)!=='atrasada')return false;
+  if(M.f==='vencem'&&['hoje','amanha'].indexOf(urg(c))<0)return false;
+  const s=M.q.trim().toLowerCase();
+  if(!s)return true;
+  return [c.nota,c.cliente,c.cidade,c.obs,c.baiaTxt].some(v=>String(v).toLowerCase().indexOf(s)>=0)||c.uf.toLowerCase()===s;
+}
+const isFilter=()=>!!(M.q.trim()||M.f!=='todas');
+function baiaStats(b){
+  const l=ativas().filter(c=>c.baia===b);let caixas=0,kg=0,w=0;
+  l.forEach(c=>{caixas+=c.caixas;kg+=c.kg;const u=urg(c);w=Math.max(w,u==='atrasada'?3:(u==='hoje'||u==='amanha')?2:u==='ok'?1:0)});
+  return {l,caixas,kg,w};
+}
+
+/* ---------- mapa ---------- */
+function cellHTML(b){
+  const s=baiaStats(b),e=!s.l.length,cls=['bx'];
+  if(b===REC)cls.push('rec');
+  if(e)cls.push('empty');else cls.push(['s-sem','s-ok','s-hoje','s-atrasada'][s.w]);
+  if(M.sel===b)cls.push('sel');
+  if(isFilter())cls.push(s.l.some(matchC)?'hit':'dim');
+  const info=e?'<span class="c">'+(b===REC?'nenhuma nota sem baia':'vazia')+'</span>':'<span class="c">'+s.l.length+(s.l.length>1?' notas':' nota')+'</span><span class="v">'+nf(s.caixas)+' cx · '+nf(s.kg)+' kg</span>';
+  const st=s.w===3?', com carga atrasada':s.w===2?', com carga vencendo':'';
+  return '<button class="'+cls.join(' ')+'" data-baia="'+b+'" aria-label="'+(b===REC?'Sem baia':'Baia '+b)+': '+s.l.length+' notas'+st+'"><span class="n">'+(b===REC?'Sem baia definida':b)+'</span>'+info+'</button>';
+}
+function mapHTML(){
+  const rows=D.layout.rows,cols=D.layout.cols,mid=Math.ceil(rows.length/2);
+  let h='<div class="gm-wrap" style="min-width:'+(34+cols*100)+'px">'+cellHTML(REC);
+  rows.forEach((r,i)=>{
+    if(i===mid&&rows.length>1)h+='<div class="aisle">corredor</div>';
+    let cells='';
+    for(let k=1;k<=cols;k++){const id=r+'-'+pad(k);cells+=D.baias.indexOf(id)>=0?cellHTML(id):'<span></span>'}
+    h+='<div class="grow"><b class="rl">'+esc(r)+'</b><div class="cells" style="grid-template-columns:repeat('+cols+',minmax(92px,1fr))">'+cells+'</div></div>';
+  });
+  return h+'</div>';
+}
+function rowHTML(c,extra){
+  return '<tr><td class="mono"><b>'+esc(c.nota)+'</b></td>'
+   +'<td>'+esc(c.cliente||'—')+'</td>'
+   +'<td>'+esc(c.cidade)+' / '+esc(c.uf)+(c.obs?'<br><small>Obs.: '+esc(c.obs)+'</small>':'')+'</td>'
+   +'<td class="n mono">'+nf(c.caixas)+'</td><td class="n mono">'+kgf(c.kg)+'</td>'
+   +'<td class="mono">'+dbr(c.emissao)+'</td>'
+   +'<td class="mono">'+dtbr(c.chegada)+'<br><small>'+diasNo(c)+'</small></td>'
+   +'<td class="mono">'+dbr(c.prazo)+'<br>'+pillUrg(c)+'</td>'
+   +(extra?'<td class="mono">'+esc(c.baia===REC?(c.baiaTxt?c.baiaTxt+' (não existe)':'sem baia'):c.baia)+'</td><td class="mono">'+(c.entregueEm?dtbr(c.entregueEm):'—')+'</td>':'')
+   +'</tr>';
+}
+const HEAD='<th>Nota</th><th>Cliente</th><th>Destino</th><th class="n">Caixas</th><th class="n">Peso (kg)</th><th>Emissão</th><th>Chegada ao galpão</th><th>Entrega prevista</th>';
+function buildMapa(){
+  $('#v-mapa').innerHTML='<div id="gEmpty" class="notice" hidden>Nenhuma nota no galpão agora.</div>'
+  +'<div class="cols" style="margin-top:12px"><div class="stack">'
+  +'<div class="panel"><h3>Onde está a carga?</h3><label class="f">Nota, cliente ou cidade<input type="text" id="gQ" placeholder="Ex.: 48211, Hospital ou Guarapari" autocomplete="off"></label><div class="chips" id="gChips" style="margin-top:10px"></div><div id="gRes" style="margin-top:10px"></div></div>'
+  +'<div class="panel"><h3>Resumo</h3><div id="gSum"></div></div>'
+  +'<div class="panel"><h3>Cores das baias</h3><div class="legend2"><span><i class="gsw" style="background:var(--accent)"></i>Em dia</span><span><i class="gsw" style="background:var(--warn)"></i>Vence hoje ou amanhã</span><span><i class="gsw" style="background:var(--bad)"></i>Tem carga atrasada</span><span><i class="gsw" style="background:var(--muted)"></i>Sem prazo informado</span></div><p class="small muted" style="margin-top:8px">A cor segue a nota mais urgente da baia.</p></div>'
+  +'</div><div class="stack"><div class="panel"><h3>Mapa do galpão</h3><div class="scroll" id="gMap"></div><p class="small muted" style="margin-top:6px">Toque numa baia para ver as notas dela.</p></div><div class="panel" id="gDetail"></div></div></div>';
+}
+function updateMapa(){
+  const A=ativas();
+  const chip=(l,f)=>'<button class="btn sm'+(M.f===f?' on':'')+'" data-f="'+f+'" aria-pressed="'+(M.f===f)+'">'+l+'</button>';
+  $('#gChips').innerHTML=chip('Todas','todas')+chip('Atrasadas','atrasadas')+chip('Vencem hoje ou amanhã','vencem');
+  const hits=D.cargas.filter(matchC).sort((a,b)=>(a.status===b.status?0:a.status==='galpao'?-1:1));
+  const resRow=c=>'<div class="res"><span><b class="mono">'+esc(c.nota)+'</b> · '+esc(c.cliente||'sem cliente')+'<br><small>'+esc(c.cidade)+'/'+esc(c.uf)+' · '+nf(c.caixas)+' cx · '+kgf(c.kg)+' kg · '+(c.status==='entregue'?'entregue em '+dbr(c.entregueEm):'prazo '+dbr(c.prazo))+'</small></span>'+(c.status==='entregue'?'<span class="pill ok">entregue</span>':'<button class="btn sm" data-sel="'+c.baia+'">'+baiaNome(c.baia)+'</button>')+'</div>';
+  $('#gRes').innerHTML=isFilter()?(hits.length?'<p class="small muted" style="margin-bottom:4px">'+hits.length+(hits.length>1?' notas encontradas':' nota encontrada')+'</p>'+hits.slice(0,12).map(resRow).join('')+(hits.length>12?'<p class="small muted" style="margin-top:6px">Mostrando 12. Refine a busca.</p>':''):'<p class="muted">Nenhuma nota encontrada.</p>'):'<p class="small muted">Digite a nota, o cliente ou a cidade. As baias com a carga acendem no mapa.</p>';
+  const tot=A.reduce((a,c)=>({cx:a.cx+c.caixas,kg:a.kg+c.kg}),{cx:0,kg:0});
+  const at=A.filter(c=>urg(c)==='atrasada').length,ve=A.filter(c=>['hoje','amanha'].indexOf(urg(c))>=0).length;
+  $('#gSum').innerHTML='<dl class="kv"><dt>Notas no galpão</dt><dd>'+A.length+'</dd><dt>Caixas</dt><dd>'+nf(tot.cx)+'</dd><dt>Peso</dt><dd>'+nf(tot.kg)+' kg</dd><dt>Atrasadas</dt><dd'+(at?' style="color:var(--bad);font-weight:600"':'')+'>'+at+'</dd><dt>Vencem hoje ou amanhã</dt><dd>'+ve+'</dd><dt>Sem baia</dt><dd>'+baiaStats(REC).l.length+'</dd></dl>';
+  const ids=D.baias;
+  if(!M.sel||(M.sel!==REC&&ids.indexOf(M.sel)<0)){const f=ids.find(b=>baiaStats(b).l.length);M.sel=f||REC}
+  $('#gMap').innerHTML=mapHTML();
+  const s=baiaStats(M.sel);
+  const sorted=s.l.slice().sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999'));
+  const body=s.l.length?'<div class="scroll"><table class="t"><thead><tr>'+HEAD+'</tr></thead><tbody>'+sorted.map(c=>rowHTML(c,false)).join('')+'</tbody></table></div>':'<p class="muted">'+(M.sel===REC?'Nenhuma nota sem baia.':'Baia vazia.')+'</p>';
+  $('#gDetail').innerHTML='<h3>'+(M.sel===REC?'Notas sem baia definida':'Baia '+esc(M.sel))+'</h3><div class="kvline">'+nf(s.caixas)+' caixas · '+kgf(s.kg)+' kg · '+s.l.length+(s.l.length===1?' nota':' notas')+'</div>'+body;
+  $('#gEmpty').hidden=A.length>0;
+}
+
+/* ---------- lista ---------- */
+function buildLista(){
+  $('#v-lista').innerHTML='<div class="panel"><div class="row"><label class="f" style="flex:3 1 200px">Buscar<input type="text" id="lQ" placeholder="Nota, cliente ou cidade" autocomplete="off"></label><label class="f">Mostrar<select id="lSit"><option value="galpao">No galpão</option><option value="entregue">Entregues</option><option value="todas">Todas</option></select></label></div><div id="lBody" style="margin-top:12px"></div></div>';
+}
+function updateLista(){
+  const s=M.q.trim().toLowerCase();
+  let l=D.cargas.filter(c=>(M.sit==='todas'||c.status===M.sit)&&(!s||matchText(c,s)));
+  l.sort((a,b)=>a.status!==b.status?(a.status==='galpao'?-1:1):a.status==='galpao'?(a.prazo||'9999').localeCompare(b.prazo||'9999'):(b.entregueEm||'').localeCompare(a.entregueEm||''));
+  const cx=l.reduce((a,c)=>a+c.caixas,0),kg=l.reduce((a,c)=>a+c.kg,0);
+  $('#lBody').innerHTML=l.length?'<p class="small muted" style="margin-bottom:6px">'+l.length+' nota(s) · '+nf(cx)+' caixas · '+nf(kg)+' kg'+(l.length>200?' · mostrando as 200 primeiras':'')+'</p><div class="scroll"><table class="t"><thead><tr>'+HEAD+'<th>Baia</th><th>Entregue em</th></tr></thead><tbody>'+l.slice(0,200).map(c=>rowHTML(c,true)).join('')+'</tbody></table></div>':'<p class="muted">Nenhuma nota para mostrar.</p>';
+}
+function matchText(c,s){return [c.nota,c.cliente,c.cidade,c.obs,c.baiaTxt].some(v=>String(v).toLowerCase().indexOf(s)>=0)||c.uf.toLowerCase()===s}
+
+/* ---------- cabeçalho / avisos ---------- */
+function renderStatus(){
+  const st=$('#stamp');
+  if(!API){st.textContent='DADOS FICTÍCIOS';st.className='demo';}
+  else if(offline){st.textContent='SEM CONEXÃO';st.className='demo stamp off';}
+  else{st.textContent='Atualizado '+(D.atualizado?D.atualizado.slice(11,16):'');st.className='demo stamp';}
+  const msgs=[];
+  if(offline&&loaded)msgs.push('Sem conexão agora. Mostrando os dados de '+(D.atualizado?dtbr(D.atualizado):'antes')+'.');
+  if(D.avisos.length){msgs.push('A planilha tem '+D.avisos.length+' linha(s) com problema que não aparecem no mapa:<br>'+D.avisos.slice(0,6).map(esc).join('<br>')+(D.avisos.length>6?'<br>… e mais '+(D.avisos.length-6):''))}
+  const el=$('#stat');el.innerHTML=msgs.join('<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">');el.hidden=!msgs.length;
+}
+function renderAll(){renderStatus();updateMapa();updateLista()}
+
+/* ---------- PIN ---------- */
+const PK='galpao.pin';
+const getPin=()=>{try{return localStorage.getItem(PK)||''}catch(e){return ''}};
+const setPin=v=>{try{v?localStorage.setItem(PK,v):localStorage.removeItem(PK)}catch(e){}};
+function gate(msg){
+  $('#gate').hidden=false;$('#v-mapa').hidden=true;$('#v-lista').hidden=true;$('.tabs').style.display='none';
+  $('#gate').innerHTML='<div class="panel"><h3>Entrar</h3><p class="small muted" style="margin-bottom:10px">Digite o PIN do galpão.</p><label class="f">PIN<input type="password" id="pin" inputmode="numeric" autocomplete="off"></label>'+(msg?'<div class="notice bad" style="margin-top:10px">'+esc(msg)+'</div>':'')+'<p style="margin-top:12px"><button class="btn primary big" id="pinOk" type="button">Entrar</button></p></div>';
+  $('#pin').focus();
+}
+function ungate(){$('#gate').hidden=true;$('.tabs').style.display='';route()}
+document.addEventListener('click',e=>{
+  if(e.target.id==='pinOk'){const v=$('#pin').value.trim();if(!v)return;setPin(v);load(true)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pin'){$('#pinOk').click()}});
+
+/* ---------- carregar ---------- */
+async function load(manual){
+  if(busy)return;busy=true;
+  try{
+    if(!API){ingest(demo());loaded=true;offline=false;ungate();renderAll();return}
+    const pin=getPin();
+    if(!pin){gate();return}
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
+    const r=await fetch(API+(API.indexOf('?')>=0?'&':'?')+'pin='+encodeURIComponent(pin),{cache:'no-store',signal:ctl.signal});
+    clearTimeout(to);
+    const j=await r.json();
+    if(!j.ok){
+      if(j.erro==='pin'){setPin('');gate('PIN incorreto.');return}
+      throw new Error(j.erro||'erro')
+    }
+    ingest(j);loaded=true;offline=false;ungate();renderAll();
+    if(manual===true)toast('Atualizado.');
+  }catch(e){
+    offline=true;
+    if(!loaded){$('#gate').hidden=false;$('#gate').innerHTML='<div class="notice bad">Não consegui carregar o mapa agora. Verifique a internet e <button class="btn sm" id="retry" type="button">tente de novo</button>.</div>';$('#v-mapa').hidden=true;$('#v-lista').hidden=true}
+    else renderStatus();
+  }finally{busy=false}
+}
+document.addEventListener('click',e=>{if(e.target.id==='retry'){$('#gate').hidden=true;load(true)}});
+
+/* ---------- dados de demonstração ---------- */
+function demo(){
+  const t=today(),a=n=>n==null?'':addDays(t,n);
+  const L=[['48211','Farmácia Modelo','Guarapari','ES',14,412.5,-5,-2,-1,null,'C-01',''],
+  ['48212','Clínica Exemplo','Vitória','ES',22,640,-4,-2,0,null,'C-02',''],
+  ['48213','Distribuidora Teste','Vila Velha','ES',9,180,-4,-2,1,null,'C-02',''],
+  ['48214','Hospital Modelo','Juiz de Fora','MG',30,820,-3,-1,2,null,'B-03',''],
+  ['48215','Laboratório Exemplo','Belo Horizonte','MG',18,515,-3,-1,3,null,'B-04',''],
+  ['48216','Farmácia Modelo','Niterói','RJ',12,260,-2,-1,1,null,'A-01',''],
+  ['48217','Clínica Exemplo','Rio de Janeiro','RJ',40,1100,-2,0,2,null,'A-02',''],
+  ['48218','Distribuidora Teste','Cachoeiro de Itapemirim','ES',16,390,-6,-4,-2,null,'D-03','Entregar no depósito, das 8h às 16h'],
+  ['48219','Hospital Modelo','Petrópolis','RJ',7,95,-1,0,null,null,'',''],
+  ['48200','Laboratório Exemplo','Volta Redonda','RJ',11,240,-8,-6,-4,-3,'A-03','']];
+  const baias=[];['A','B','C','D'].forEach(r=>{for(let i=1;i<=6;i++)baias.push(r+'-'+pad(i))});
+  return {ok:true,atualizado:t+'T'+pad(new Date().getHours())+':'+pad(new Date().getMinutes()),baias,avisos:[],
+    cargas:L.map(x=>({nota:x[0],cliente:x[1],cidade:x[2],uf:x[3],caixas:x[4],kg:x[5],emissao:a(x[6]),chegada:a(x[7])+'T08:30',prazo:a(x[8]),entregue:x[9]==null?'':a(x[9])+'T15:00',baia:x[10],obs:x[11]}))};
+}
+
+/* ---------- eventos e rotas ---------- */
+$('#v-mapa').addEventListener('input',e=>{if(e.target.id==='gQ'){M.q=e.target.value;updateMapa()}});
+$('#v-mapa').addEventListener('click',e=>{
+  const b=e.target.closest('[data-baia],[data-sel],[data-f]');if(!b)return;
+  if(b.dataset.baia||b.dataset.sel){M.sel=b.dataset.baia||b.dataset.sel;updateMapa();const d=$('#gDetail');if(d&&b.dataset.sel&&d.scrollIntoView)d.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  if(b.dataset.f){M.f=b.dataset.f;updateMapa()}
+});
+$('#v-lista').addEventListener('input',e=>{if(e.target.id==='lQ'){M.q=e.target.value;updateLista()}});
+$('#v-lista').addEventListener('change',e=>{if(e.target.id==='lSit'){M.sit=e.target.value;updateLista()}});
+function route(){
+  const v=(location.hash||'#mapa').slice(1)==='lista'?'lista':'mapa';
+  if(!$('#gate').hidden)return;
+  $('#v-mapa').hidden=v!=='mapa';$('#v-lista').hidden=v!=='lista';
+  $$('.tabs a').forEach(a=>{if(a.dataset.tab===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(v==='lista'){const q=$('#lQ');if(q&&q.value!==M.q)q.value=M.q;updateLista()}else{const q=$('#gQ');if(q&&q.value!==M.q)q.value=M.q}
+}
+window.addEventListener('hashchange',route);
+buildMapa();buildLista();
+renderStatus();
+load();
+if(API){
+  setInterval(()=>{if(!document.hidden)load()},30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}
+})();
+
+</script>
+</body>
+</html>
